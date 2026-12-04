@@ -115,7 +115,14 @@
 			"ИвентТекст",
 			"ТекстКоличестваОхотников",
 			"Аптечка",
-			"Бронь"
+			"Бронь",
+			"Спрайт3",
+			"explosion_crush",
+			"debris_hunter_bumper",
+			"debris_door_hunter",
+			"debris_bumper_monster",
+			"debris_door_monster",
+			"debris_gear"
 		],
 		"subfolders": []
 	},
