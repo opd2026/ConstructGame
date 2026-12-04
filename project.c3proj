@@ -117,7 +117,8 @@
 			"КнопкаГромкости",
 			"ТекстКоличестваОхотников",
 			"Аптечка",
-			"Бронь"
+			"Бронь",
+			"РамкаМатча"
 		],
 		"subfolders": []
 	},
@@ -166,7 +167,16 @@
 			"subfolders": []
 		},
 		"font": {
-			"items": [],
+			"items": [
+				{
+					"name": "Orbitron-VariableFont_wght.ttf",
+					"type": "application/font-sfnt",
+					"sid": 739450868190415,
+					"file-info": {
+						"purpose": "none"
+					}
+				}
+			],
 			"subfolders": []
 		},
 		"icon": {

@@ -2684,6 +2684,40 @@
 			"subLayers": [],
 			"instances": [
 				{
+					"type": "РамкаМатча",
+					"properties": {
+						"initially-visible": true,
+						"initial-animation": "Animation 1",
+						"initial-frame": 0,
+						"enable-collisions": false,
+						"live-preview": false
+					},
+					"uid": 81,
+					"sid": 361070015009184,
+					"tags": "",
+					"instanceVariables": {},
+					"behaviors": {},
+					"materialSurfaceType": "smooth",
+					"showing": true,
+					"locked": false,
+					"world": {
+						"x": 287,
+						"y": 73,
+						"width": 350,
+						"height": 148,
+						"originX": 0.5,
+						"originY": 0.5,
+						"color": [
+							1,
+							1,
+							1,
+							1
+						],
+						"z": 0,
+						"angle": 0
+					}
+				},
+				{
 					"type": "ШкалаУскорения",
 					"properties": {
 						"initially-visible": true,
@@ -2720,21 +2754,21 @@
 				{
 					"type": "КоличествоМашинок",
 					"properties": {
-						"text": "Текст",
+						"text": "Охотники: 4",
 						"enable-bbcode": true,
-						"font": "Algerian",
-						"size": 32,
+						"font": "Orbitron-VariableFont_wght",
+						"size": 20,
 						"line-height": 0,
 						"bold": false,
 						"italic": false,
 						"color": [
-							0,
-							0,
-							0,
+							1,
+							1,
+							1,
 							1
 						],
-						"horizontal-alignment": "left",
-						"vertical-alignment": "top",
+						"horizontal-alignment": "center",
+						"vertical-alignment": "center",
 						"wrapping": "word",
 						"text-direction": "ltr",
 						"icon-set": -1,
@@ -2751,10 +2785,10 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1392,
-						"y": 21,
-						"width": 504,
-						"height": 64,
+						"x": 154,
+						"y": 72,
+						"width": 270,
+						"height": 37,
 						"originX": 0,
 						"originY": 0,
 						"color": [
@@ -2876,7 +2910,7 @@
 					"properties": {
 						"text": "Меню",
 						"enable-bbcode": true,
-						"font": "Algerian",
+						"font": "Orbitron-VariableFont_wght",
 						"size": 24,
 						"line-height": 0,
 						"bold": false,
@@ -2961,7 +2995,7 @@
 					"properties": {
 						"text": "Поздравляем! Прикинь ты победил, им чуть-чуть не хватило, прикинь ты победил!",
 						"enable-bbcode": true,
-						"font": "Algerian",
+						"font": "Orbitron-VariableFont_wght",
 						"size": 32,
 						"line-height": 0,
 						"bold": false,
@@ -3009,21 +3043,21 @@
 				{
 					"type": "ОбщееВремяИгрыТекст",
 					"properties": {
-						"text": "Осталось:",
+						"text": "Время: 5:00",
 						"enable-bbcode": true,
-						"font": "Algerian",
-						"size": 24,
+						"font": "Orbitron-VariableFont_wght",
+						"size": 20,
 						"line-height": 0,
 						"bold": false,
 						"italic": false,
 						"color": [
-							0,
-							0,
-							0,
+							1,
+							1,
+							1,
 							1
 						],
-						"horizontal-alignment": "left",
-						"vertical-alignment": "top",
+						"horizontal-alignment": "center",
+						"vertical-alignment": "center",
 						"wrapping": "word",
 						"text-direction": "ltr",
 						"icon-set": -1,
@@ -3040,10 +3074,10 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 114,
-						"y": 35,
-						"width": 340,
-						"height": 44,
+						"x": 154,
+						"y": 28,
+						"width": 270,
+						"height": 37,
 						"originX": 0,
 						"originY": 0,
 						"color": [
@@ -3321,7 +3355,7 @@
 					"properties": {
 						"text": "Через 3 с: Отключение света",
 						"enable-bbcode": true,
-						"font": "Arial",
+						"font": "Orbitron-VariableFont_wght",
 						"size": 28,
 						"line-height": 0,
 						"bold": true,

@@ -43,6 +43,12 @@ const GAME_LAYOUT = "Макет 1";
 runOnStartup(async runtime =>
 {
 	// --- Макеты ---
+	// У кнопок Construct шрифт задаётся через CSS.
+	runtime.addEventListener("instancecreate", ({ instance }) =>
+	{
+		if (instance.objectType.name.startsWith("Кнопка"))
+			instance.setCssStyle("font-family", '"Orbitron-VariableFont_wght", Arial, sans-serif');
+	});
 	runtime.getLayout(MENU_LAYOUT).addEventListener("afterlayoutstart", () => StartMenu(runtime));
 	runtime.getLayout(GAME_LAYOUT).addEventListener("afterlayoutstart", () => StartGame(runtime));
 
@@ -266,6 +272,20 @@ function CreateHealthBars(runtime)
 		const bar = Bar.createInstance(car.layer.name, car.x, car.y);
 		bar.height = HpBarHeight;
 		bar.owner = car;
+		const monster = car === cars[0];
+		const frame = Bar.createInstance(car.layer.name, car.x, car.y - HpBarOffset);
+		frame.setAnimation(monster ? "Рамка" : "Основа");
+		frame.width = monster ? HpBarWidth : 56;
+		frame.height = frame.width * frame.imageHeight / frame.imageWidth;
+		bar.setAnimation(monster ? "Заполнение" : "Прочность");
+		bar.frame = frame;
+		if (monster)
+		{
+			bar.track = Bar.createInstance(car.layer.name, car.x, frame.y);
+			bar.track.setAnimation("Пусто");
+			bar.track.moveAdjacentToInstance(frame, true);
+		}
+		bar.moveAdjacentToInstance(bar.track ?? frame, true);
 	}
 
 	sample.destroy();
@@ -285,7 +305,7 @@ function TimerToEndThisGame(runtime)
 	const min = Math.floor(total / 60);
 	const sec = total % 60;
 	const label = runtime.objects.ОбщееВремяИгрыТекст?.getFirstInstance();
-	if (label) label.text = "Осталось: " + min + ":" + String(sec).padStart(2, "0");
+	if (label) label.text = "Время: " + min + ":" + String(sec).padStart(2, "0");
 
 	if (GameTimeLeft === 0)
 		ShowPopup(runtime, true);   // меню проигрыша
@@ -304,23 +324,29 @@ function UpdateHealthBars(runtime)
 		// машина уничтожена — полоска тоже
 		if (car.dead)
 		{
+			bar.track?.destroy();
+			bar.frame?.destroy();
 			bar.destroy();
 			continue;
 		}
 
-		// у монстра — жизни HP, у охотника — его hp
-		const part = (car === runtime.objects.car.getFirstInstance())
-			? HP / HPMax
-			: car.hp / EnemyMaxHp;
-
-		// полоска убывает слева направо и висит над машиной
-		const left = car.x - HpBarWidth / 2;
-		bar.width = HpBarWidth * Math.max(part, 0);
-		bar.x = left + bar.width / 2;
-		bar.y = car.y - HpBarOffset;
-
-		// зелёная → жёлтая → красная
-		bar.colorRgb = [Math.min(1, 2 - 2 * part), Math.min(1, 2 * part), 0];
+		const monster = car === runtime.objects.car.getFirstInstance();
+		const part = monster ? HP / HPMax : car.hp / EnemyMaxHp;
+		const frame = bar.frame;
+		frame.x = car.x;
+		frame.y = car.y - (monster ? HpBarOffset : 38);
+		const innerWidth = frame.width * (monster ? 0.88 : 1);
+		bar.width = innerWidth * Math.max(0, Math.min(1, part));
+		bar.height = frame.height * (monster ? 0.56 : 1);
+		bar.x = frame.x - innerWidth / 2 + bar.width / 2;
+		bar.y = frame.y;
+		if (bar.track)
+		{
+			bar.track.x = frame.x;
+			bar.track.y = frame.y;
+			bar.track.width = innerWidth;
+			bar.track.height = bar.height;
+		}
 	}
 }
 
@@ -419,7 +445,7 @@ function CountEnemys(runtime)
 	if (!label) return;
 
 	const counter = runtime.objects.enemy.getAllInstances().length;
-	label.text = "Осталось: " + counter + " охотников";
+	label.text = "Охотники: " + counter;
 }
 
 // ===== Враги: держатся на безопасном расстоянии =====
@@ -1258,7 +1284,11 @@ function SetHunterActive(runtime, hunter, active)
 		if (!wheel.dead) wheel.isVisible = active;
 
 	for (const bar of runtime.objects.ПолоскаЗдоровья?.instances() ?? [])
-		if (bar.owner === hunter) bar.isVisible = active;
+		if (bar.owner === hunter)
+		{
+			bar.isVisible = active;
+			bar.frame.isVisible = active;
+		}
 
 	// фара-«стиратель» в темноте: прозрачная ничего не стирает
 	for (const light of runtime.objects.Фары?.instances() ?? [])
