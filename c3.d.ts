@@ -1,5 +1,5 @@
 // NOTE: This definition file is auto generated - any changes you make will not be saved
-// 11/8/2026 6:37:09 PM
+// 12/5/2026 3:07:14 PM
 
 declare function runOnStartup(cb: (runtime: IRuntime) => void): void;
 
@@ -43,15 +43,21 @@ type VariableType = Record<string, string | boolean | number | null | undefined>
 
 interface IRuntimeObjects {
 	['ШкалаУскорения']: IObjectClass<IШкалаУскорения>;
+	['Фары']: IObjectClass<IФары>;
+	['Тьма']: IObjectClass<IТьма>;
+	['ТекстКоличестваОхотников']: IObjectClass<IТекстКоличестваОхотников>;
 	['Таймер']: IObjectClass<IТаймер>;
 	['ТайловыйФон2']: IObjectClass<IТайловыйФон2>;
 	['ТайловыйФон']: IObjectClass<IТайловыйФон>;
+	['Спрайт3']: IObjectClass<IСпрайт3>;
 	['Спрайт2']: IObjectClass<IСпрайт2>;
 	['Спрайт']: IObjectClass<IСпрайт>;
+	['РамкаМатча']: IObjectClass<IРамкаМатча>;
 	['ПолоскаЗдоровья']: IObjectClass<IПолоскаЗдоровья>;
 	['ПобедныйТекст']: IObjectClass<IПобедныйТекст>;
 	['ОкноФон']: IObjectClass<IОкноФон>;
 	['ОкноТекст']: IObjectClass<IОкноТекст>;
+	['Огонь']: IObjectClass<IОгонь>;
 	['ОбщееВремяИгрыТекст']: IObjectClass<IОбщееВремяИгрыТекст>;
 	['Мышь']: IObjectClass<IМышь>;
 	['КоличествоМашинок']: IObjectClass<IКоличествоМашинок>;
@@ -61,15 +67,26 @@ interface IRuntimeObjects {
 	['Колесо']: IObjectClass<IКолесо>;
 	['КнопкаОхотника']: IObjectClass<IКнопкаОхотника>;
 	['КнопкаОкна']: IObjectClass<IКнопкаОкна>;
+	['КнопкаНастроек']: IObjectClass<IКнопкаНастроек>;
 	['КнопкаМиника']: IObjectClass<IКнопкаМиника>;
 	['КнопкаМеню']: IObjectClass<IКнопкаМеню>;
 	['КнопкаЗакрыть']: IObjectClass<IКнопкаЗакрыть>;
+	['КнопкаГромкости']: IObjectClass<IКнопкаГромкости>;
 	['Клавиатура']: IObjectClass<IКлавиатура>;
+	['ИвентТекст']: IObjectClass<IИвентТекст>;
+	['Бронь']: IObjectClass<IБронь>;
+	['Аптечка']: IObjectClass<IАптечка>;
 	['wall']: IObjectClass<Iwall>;
 	['railgun']: IObjectClass<Irailgun>;
 	['LaserBolt']: IObjectClass<ILaserBolt>;
 	['hearth']: IObjectClass<Ihearth>;
+	['explosion_crush']: IObjectClass<Iexplosion_crush>;
 	['enemy']: IObjectClass<Ienemy>;
+	['debris_hunter_bumper']: IObjectClass<Idebris_hunter_bumper>;
+	['debris_gear']: IObjectClass<Idebris_gear>;
+	['debris_door_monster']: IObjectClass<Idebris_door_monster>;
+	['debris_door_hunter']: IObjectClass<Idebris_door_hunter>;
+	['debris_bumper_monster']: IObjectClass<Idebris_bumper_monster>;
 	['car']: IObjectClass<Icar>;
 	['ButtonMinic']: IObjectClass<IButtonMinic>;
 	['ButtonHunter']: IObjectClass<IButtonHunter>;
@@ -209,6 +226,39 @@ interface IШкалаУскорения extends ISpriteInstance {
 	behaviors: IШкалаУскоренияBehaviors;
 }
 
+interface IФарыVars extends VariableType {
+	
+}
+interface IФарыBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IФары extends ISpriteInstance {
+	instVars: IФарыVars;
+	behaviors: IФарыBehaviors;
+}
+
+interface IТьмаVars extends VariableType {
+	
+}
+interface IТьмаBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IТьма extends ISpriteInstance {
+	instVars: IТьмаVars;
+	behaviors: IТьмаBehaviors;
+}
+
+interface IТекстКоличестваОхотниковVars extends VariableType {
+	
+}
+interface IТекстКоличестваОхотниковBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IТекстКоличестваОхотников extends ITextInstance {
+	instVars: IТекстКоличестваОхотниковVars;
+	behaviors: IТекстКоличестваОхотниковBehaviors;
+}
+
 interface IТаймерVars extends VariableType {
 	
 }
@@ -242,6 +292,17 @@ interface IТайловыйФон extends IWorldInstance {
 	behaviors: IТайловыйФонBehaviors;
 }
 
+interface IСпрайт3Vars extends VariableType {
+	
+}
+interface IСпрайт3Behaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IСпрайт3 extends ISpriteInstance {
+	instVars: IСпрайт3Vars;
+	behaviors: IСпрайт3Behaviors;
+}
+
 interface IСпрайт2Vars extends VariableType {
 	
 }
@@ -262,6 +323,17 @@ interface IСпрайтBehaviors extends Record<string, IBehaviorInstance> {
 interface IСпрайт extends ISpriteInstance {
 	instVars: IСпрайтVars;
 	behaviors: IСпрайтBehaviors;
+}
+
+interface IРамкаМатчаVars extends VariableType {
+	
+}
+interface IРамкаМатчаBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IРамкаМатча extends ISpriteInstance {
+	instVars: IРамкаМатчаVars;
+	behaviors: IРамкаМатчаBehaviors;
 }
 
 interface IПолоскаЗдоровьяVars extends VariableType {
@@ -306,6 +378,17 @@ interface IОкноТекстBehaviors extends Record<string, IBehaviorInstance>
 interface IОкноТекст extends ITextInstance {
 	instVars: IОкноТекстVars;
 	behaviors: IОкноТекстBehaviors;
+}
+
+interface IОгоньVars extends VariableType {
+	
+}
+interface IОгоньBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IОгонь extends ISpriteInstance {
+	instVars: IОгоньVars;
+	behaviors: IОгоньBehaviors;
 }
 
 interface IОбщееВремяИгрыТекстVars extends VariableType {
@@ -407,6 +490,17 @@ interface IКнопкаОкна extends IButtonInstance {
 	behaviors: IКнопкаОкнаBehaviors;
 }
 
+interface IКнопкаНастроекVars extends VariableType {
+	
+}
+interface IКнопкаНастроекBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IКнопкаНастроек extends IButtonInstance {
+	instVars: IКнопкаНастроекVars;
+	behaviors: IКнопкаНастроекBehaviors;
+}
+
 interface IКнопкаМиникаVars extends VariableType {
 	
 }
@@ -440,6 +534,17 @@ interface IКнопкаЗакрыть extends IButtonInstance {
 	behaviors: IКнопкаЗакрытьBehaviors;
 }
 
+interface IКнопкаГромкостиVars extends VariableType {
+	
+}
+interface IКнопкаГромкостиBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IКнопкаГромкости extends IButtonInstance {
+	instVars: IКнопкаГромкостиVars;
+	behaviors: IКнопкаГромкостиBehaviors;
+}
+
 interface IКлавиатураVars extends VariableType {
 	
 }
@@ -449,6 +554,39 @@ interface IКлавиатураBehaviors extends Record<string, IBehaviorInstanc
 interface IКлавиатура extends IKeyboardObjectType {
 	instVars: IКлавиатураVars;
 	behaviors: IКлавиатураBehaviors;
+}
+
+interface IИвентТекстVars extends VariableType {
+	
+}
+interface IИвентТекстBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IИвентТекст extends ITextInstance {
+	instVars: IИвентТекстVars;
+	behaviors: IИвентТекстBehaviors;
+}
+
+interface IБроньVars extends VariableType {
+	
+}
+interface IБроньBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IБронь extends ISpriteInstance {
+	instVars: IБроньVars;
+	behaviors: IБроньBehaviors;
+}
+
+interface IАптечкаVars extends VariableType {
+	
+}
+interface IАптечкаBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface IАптечка extends ISpriteInstance {
+	instVars: IАптечкаVars;
+	behaviors: IАптечкаBehaviors;
 }
 
 interface IwallVars extends VariableType {
@@ -496,6 +634,17 @@ interface Ihearth extends ISpriteInstance {
 	behaviors: IhearthBehaviors;
 }
 
+interface Iexplosion_crushVars extends VariableType {
+	
+}
+interface Iexplosion_crushBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface Iexplosion_crush extends ISpriteInstance {
+	instVars: Iexplosion_crushVars;
+	behaviors: Iexplosion_crushBehaviors;
+}
+
 interface IenemyVars extends VariableType {
 	
 }
@@ -505,6 +654,61 @@ interface IenemyBehaviors extends Record<string, IBehaviorInstance> {
 interface Ienemy extends ISpriteInstance {
 	instVars: IenemyVars;
 	behaviors: IenemyBehaviors;
+}
+
+interface Idebris_hunter_bumperVars extends VariableType {
+	
+}
+interface Idebris_hunter_bumperBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface Idebris_hunter_bumper extends ISpriteInstance {
+	instVars: Idebris_hunter_bumperVars;
+	behaviors: Idebris_hunter_bumperBehaviors;
+}
+
+interface Idebris_gearVars extends VariableType {
+	
+}
+interface Idebris_gearBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface Idebris_gear extends ISpriteInstance {
+	instVars: Idebris_gearVars;
+	behaviors: Idebris_gearBehaviors;
+}
+
+interface Idebris_door_monsterVars extends VariableType {
+	
+}
+interface Idebris_door_monsterBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface Idebris_door_monster extends ISpriteInstance {
+	instVars: Idebris_door_monsterVars;
+	behaviors: Idebris_door_monsterBehaviors;
+}
+
+interface Idebris_door_hunterVars extends VariableType {
+	
+}
+interface Idebris_door_hunterBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface Idebris_door_hunter extends ISpriteInstance {
+	instVars: Idebris_door_hunterVars;
+	behaviors: Idebris_door_hunterBehaviors;
+}
+
+interface Idebris_bumper_monsterVars extends VariableType {
+	
+}
+interface Idebris_bumper_monsterBehaviors extends Record<string, IBehaviorInstance> {
+	
+}
+interface Idebris_bumper_monster extends ISpriteInstance {
+	instVars: Idebris_bumper_monsterVars;
+	behaviors: Idebris_bumper_monsterBehaviors;
 }
 
 interface IcarVars extends VariableType {

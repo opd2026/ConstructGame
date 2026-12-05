@@ -1,0 +1,66 @@
+{
+	"name": "debris_door_monster",
+	"plugin-id": "Sprite",
+	"sid": 396671590876807,
+	"isGlobal": false,
+	"editorNewInstanceIsReplica": true,
+	"instanceVariables": [],
+	"behaviorTypes": [],
+	"effectTypes": [],
+	"animations": {
+		"items": [
+			{
+				"frames": [
+					{
+						"width": 1254,
+						"height": 1254,
+						"originX": 0.5,
+						"originY": 0.5,
+						"originalSource": "",
+						"exportFormat": "lossless",
+						"exportQuality": 0.8,
+						"fileType": "image/png",
+						"imageSpriteId": 6698344,
+						"collisionPoly": {
+							"points": [
+								0.8277511961722488,
+								0.0430622009569378,
+								0.8588516746411483,
+								0.11722488038277512,
+								0.9330143540669856,
+								0.36762360446570974,
+								0.9330143540669856,
+								0.5239234449760766,
+								0.8955342902711324,
+								0.8755980861244019,
+								0.8452950558213717,
+								0.9449760765550239,
+								0.19856459330143542,
+								0.8532695374800638,
+								0.16188197767145135,
+								0.8133971291866029,
+								0.07416267942583732,
+								0.6770334928229665,
+								0.07575757575757576,
+								0.38596491228070173,
+								0.5358851674641149,
+								0.08692185007974482
+							]
+						},
+						"useCollisionPoly": true,
+						"duration": 1,
+						"tag": ""
+					}
+				],
+				"sid": 558028593870335,
+				"name": "Animation 1",
+				"isLooping": false,
+				"isPingPong": false,
+				"repeatCount": 1,
+				"repeatTo": 0,
+				"speed": 5
+			}
+		],
+		"subfolders": []
+	}
+}
