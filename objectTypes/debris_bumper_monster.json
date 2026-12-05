@@ -1,0 +1,66 @@
+{
+	"name": "debris_bumper_monster",
+	"plugin-id": "Sprite",
+	"sid": 722425378905244,
+	"isGlobal": false,
+	"editorNewInstanceIsReplica": true,
+	"instanceVariables": [],
+	"behaviorTypes": [],
+	"effectTypes": [],
+	"animations": {
+		"items": [
+			{
+				"frames": [
+					{
+						"width": 1536,
+						"height": 1024,
+						"originX": 0.5,
+						"originY": 0.5,
+						"originalSource": "",
+						"exportFormat": "lossless",
+						"exportQuality": 0.8,
+						"fileType": "image/png",
+						"imageSpriteId": 414980,
+						"collisionPoly": {
+							"points": [
+								0.9544270833333334,
+								0.2021484375,
+								0.9765625,
+								0.3212890625,
+								0.9583333333333334,
+								0.7236328125,
+								0.8046875,
+								0.83984375,
+								0.7194010416666666,
+								0.8564453125,
+								0.46875,
+								0.8662109375,
+								0.2265625,
+								0.8427734375,
+								0.17122395833333334,
+								0.822265625,
+								0.031901041666666664,
+								0.7080078125,
+								0.026041666666666668,
+								0.3154296875,
+								0.07291666666666667,
+								0.1845703125
+							]
+						},
+						"useCollisionPoly": true,
+						"duration": 1,
+						"tag": ""
+					}
+				],
+				"sid": 197036532828261,
+				"name": "Animation 1",
+				"isLooping": false,
+				"isPingPong": false,
+				"repeatCount": 1,
+				"repeatTo": 0,
+				"speed": 5
+			}
+		],
+		"subfolders": []
+	}
+}

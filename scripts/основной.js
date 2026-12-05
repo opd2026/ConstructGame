@@ -109,6 +109,7 @@ function StartGame(runtime)
 	Invuln = 0;
 
 	ResetHunters(runtime);   // обнуляет выстрелы, HP монстров и летящие лучи
+	ResetDeathFx(runtime);   // сбрасывает взрывы, обломки и отложенное окно итогов
 	BoostLeft = BoostMax;
 	BoostLocked = false;
 	BarWidth = runtime.objects.ШкалаУскорения?.getFirstInstance()?.width ?? 0;
@@ -224,6 +225,9 @@ function ResetCamera(runtime, car)
 // ===== Каждый кадр =====
 function Tick(runtime)
 {
+	UpdateEffects(runtime);    // взрывы и обломки живут, даже если игрока уже нет
+	UpdateEndPopup(runtime);   // окно итогов — когда доиграл взрыв
+
 	if (!Player || Player.dead) return;
 
 	const car = runtime.objects.car.getFirstInstance();
@@ -368,6 +372,8 @@ function UpdateBoostBar(runtime)
 // ===== Управление: WASD или стрелки =====
 function Controls(runtime, car)	
 {
+	if (car.downed) return;   // взорванной машиной не управляем
+
 	const key = runtime.keyboard;
 	const up    = key.isKeyDown("KeyW") || key.isKeyDown("ArrowUp");
 	const down  = key.isKeyDown("KeyS") || key.isKeyDown("ArrowDown");
@@ -429,7 +435,7 @@ function MoveEnemies(runtime, car)
 {
 	for (const enemy of runtime.objects.enemy.instances())
 	{
-		if (enemy === Player) continue;   // игроком управляет клавиатура
+		if (enemy === Player || enemy.downed) continue;   // игроком управляет клавиатура, взорванный стоит
 
 		const bullet = enemy.behaviors.Пуля;
 		const dist = Distance(car, enemy);
@@ -583,7 +589,7 @@ function CheckWin(runtime)
 	if (runtime.objects.enemy.getAllInstances().length === 0)
 	{
 		Victory = true;
-		ShowPopup(runtime, true, true);
+		ScheduleEndPopup(true);   // окно победы — когда доиграют последний взрыв и обломки
 	}
 }
 
@@ -992,17 +998,10 @@ const RespawnMonsterDistance = 500;// не возрождаем ближе эт�
 const RespawnMateDistance = 250;   // ... и ближе этого к другим охотникам
 const RespawnTries = 40;           // сколько случайных точек пробуем, потом — край арены
 
-const ExplosionType = "Взрыв";     // свой спрайт взрыва (необязательно, см. Explode)
-const ExplosionSpriteTime = 3;     // секунд: страховка, через сколько спрайт взрыва удалится сам
-const SparkCount = 14;             // запасной взрыв из искр: сколько искр
-const SparkSpeedMin = 150;         // px/с: скорость искр от
-const SparkSpeedMax = 450;         //                      до
-const ExplosionTime = 0.7;         // сколько секунд живут искры
-
 // ===== Состояние =====
 let PoolKeep = [];      // охотники этого раунда
 let PoolSurplus = [];   // лишние охотники с макета (удаляются в TrimHunterPool)
-let Effects = [];       // летящие искры и спрайты взрывов
+let Effects = [];       // летящие обломки и взрывы (см. блок «JUICE» ниже)
 
 // ===== Меню: сколько охотников в матче =====
 // В редакторе (необязательно, всё работает и без этого: стрелки или цифры 4–8 на клавиатуре):
@@ -1214,55 +1213,72 @@ function FindSafePoint(runtime, hunter, mates)
 // Вызывается вместо enemy.destroy() (в Ram и UpdateFire), когда hp <= 0.
 function KillHunter(runtime, hunter)
 {
-	if (hunter.downed || hunter.dead) return;   // уже взорван и ждёт возрождения
+	if (hunter.downed || hunter.dead) return;   // уже взрывается или ждёт возрождения
 
 	hunter.lives = (hunter.lives ?? HunterLives) - 1;
-	Explode(runtime, hunter.x, hunter.y, hunter.layer.name);
+	const out = hunter.lives <= 0;              // жизни кончились — выбывает насовсем
 
-	// жизни кончились — выбывает насовсем (пушка, колёса, полоска и фары уберутся сами)
-	if (hunter.lives <= 0)
-	{
-		hunter.destroy();
-		return;
-	}
-
+	// сразу замираем: нет езды, столкновений, стрельбы и повторного урона
 	hunter.downed = true;
-	hunter.respawnIn = Rand(RespawnMin, RespawnMax);
+	hunter.respawnIn = out ? 1e9 : Rand(RespawnMin, RespawnMax);
 	hunter.pushX = 0;
 	hunter.pushY = 0;
-	hunter.ramCooldown = 1e9;   // пока он «мёртв», CheckHits не вызовет Ram (кулдаун не успевает кончиться)
+	hunter.ramCooldown = 1e9;                   // пока он «мёртв», CheckHits не вызовет Ram (кулдаун не успевает кончиться)
+	HunterData(hunter).shots = CFG.MaxShots;    // и стрелять он тоже не будет. При возрождении боезапас обновится
+	SetHunterLogic(hunter, false);
 
-	// чтобы UpdateHunter его не стрелял, «кончаем» ему выстрелы. При возрождении боезапас обновится
-	HunterData(hunter).shots = CFG.MaxShots;
-
-	SetHunterActive(runtime, hunter, false);
+	// взрыв и обломки; когда взрыв доиграл — убираем машину с арены
+	PlayDeathFx(runtime, hunter, false, () =>
+	{
+		if (hunter.dead || !hunter.downed) return;        // уже исчез или успел возродиться
+		if (out) hunter.destroy();                        // насовсем (пушка, колёса, полоска и фары уберутся сами)
+		else SetMachineVisible(runtime, hunter, false);   // до возрождения
+	});
 }
 
-// прячет или возвращает охотника со всем, что к нему прикреплено
-function SetHunterActive(runtime, hunter, active)
+// «логика» охотника: езда и столкновения
+function SetHunterLogic(hunter, on)
 {
-	hunter.isVisible = active;
-	hunter.isCollisionEnabled = active;   // на случай, если это свойство есть в вашей версии
+	hunter.isCollisionEnabled = on;   // на случай, если это свойство есть в вашей версии
 
 	const bullet = hunter.behaviors.Пуля;
 	if (bullet)
 	{
-		bullet.isEnabled = active;        // выключенный охотник не едет (в том числе под управлением игрока)
-		if (!active) bullet.speed = 0;
+		bullet.isEnabled = on;        // выключенный охотник не едет (в том числе под управлением игрока)
+		if (!on) bullet.speed = 0;
 	}
+}
 
-	const gun = hunter.gun;
-	if (gun && !gun.dead) gun.isVisible = active;
+// показывает или прячет машину со всем, что к ней прикреплено (и охотника, и Монстра)
+function SetMachineVisible(runtime, machine, visible)
+{
+	machine.isVisible = visible;
 
-	for (const wheel of hunter.wheels ?? [])
-		if (!wheel.dead) wheel.isVisible = active;
+	const gun = machine.gun;
+	if (gun && !gun.dead) gun.isVisible = visible;
+
+	for (const wheel of machine.wheels ?? [])
+		if (!wheel.dead) wheel.isVisible = visible;
 
 	for (const bar of runtime.objects.ПолоскаЗдоровья?.instances() ?? [])
-		if (bar.owner === hunter) bar.isVisible = active;
+		if (bar.owner === machine) bar.isVisible = visible;
 
 	// фара-«стиратель» в темноте: прозрачная ничего не стирает
 	for (const light of runtime.objects.Фары?.instances() ?? [])
-		if (light.owner === hunter) light.opacity = active ? 1 : 0;
+		if (light.owner === machine) light.opacity = visible ? 1 : 0;
+
+	// детали, прикреплённые к Монстру (колёса и т.п.)
+	if (machine === runtime.objects[CFG.MonsterType]?.getFirstInstance())
+		for (const typeName of MonsterPartTypes)
+			for (const part of runtime.objects[typeName]?.instances() ?? [])
+				part.isVisible = visible;
+}
+
+// прячет или возвращает охотника целиком (используется при возрождении)
+function SetHunterActive(runtime, hunter, active)
+{
+	SetHunterLogic(hunter, active);
+	SetMachineVisible(runtime, hunter, active);
 }
 
 // ===== Возрождение (каждый кадр из Tick) =====
@@ -1270,8 +1286,6 @@ function UpdateRespawns(runtime)
 {
 	const dt = runtime.dt;
 	if (dt <= 0) return;   // пауза (всплывающее окно)
-
-	UpdateEffects(runtime, dt);
 
 	for (const hunter of Instances(runtime, CFG.HunterType))
 	{
@@ -1306,60 +1320,273 @@ function RespawnHunter(runtime, hunter)
 	hunterState.delete(hunter);   // свежее состояние: снова 10 выстрелов
 }
 
-// ===== Эффект взрыва =====
-// Если в проекте есть спрайт «Взрыв» (анимация без повтора) — играет он.
-// Нет — разлетаются искры из спрайта луча, так что эффект работает и без новых картинок.
-function Explode(runtime, x, y, layerName)
+// ===================================================
+// ====== JUICE: ВЗРЫВ И ОБЛОМКИ ПРИ ГИБЕЛИ МАШИНЫ ====
+// ===================================================
+// Когда HP машины (Монстра или охотника) падает до нуля:
+//  1. на её месте проигрывается взрыв из кадров explosion_crush_0 … explosion_crush_3;
+//  2. одновременно из этой точки в случайные стороны разлетаются обломки:
+//     детали «своей» машины (охотника или Монстра) + шестерёнка (общая для всех).
+//     Скорость обломков плавно падает, потом они плавно исчезают;
+//  3. машина замирает сразу (нет езды, столкновений, урона, стрельбы),
+//     а когда взрыв доиграл — исчезает с арены.
+//
+// Спрайты нужно создать в Construct 3. Имена объектов — ровно такие, как в FX ниже.
+// Размер: положи по одному образцу каждого спрайта на макет и растяни как нужно. В начале раунда
+// код запомнит их размер и уберёт образцы, а новые взрывы и обломки будут именно такого размера.
+
+const FX =
 {
-	Beep(120, 0.5);
+	// ----- имена объектов в Construct 3 (должны совпадать с проектом) -----
+	ExplosionType: "explosion_crush",    // ОДИН спрайт, в нём одна анимация из 4 кадров: explosion_crush_0 … _3
+	GearType:      "debris_gear",        // шестерёнка: вылетает из любой машины
+	// обломки: [имя спрайта, сколько штук вылетает]
+	HunterParts:   [["debris_hunter_bumper", 1], ["debris_door_hunter", 2]],     // обломки охотника: 1 бампер, 2 двери
+	MonsterParts:  [["debris_bumper_monster", 1], ["debris_door_monster", 2]],   // обломки Монстра: 1 бампер, 2 двери
 
-	const Boom = runtime.objects[ExplosionType];
-	if (Boom)
+	// ----- взрыв -----
+	ExplosionFps:    10,   // кадров в секунду (4 кадра при 10 fps — взрыв идёт 0.4 с)
+	ExplosionFrames: 4,    // запасное число кадров, если спрайт сам его не сообщил
+	ExplosionSize:   0,    // px: принудительный размер взрыва по большей стороне (0 — оставить как на макете)
+	HideAt:          1,    // когда машина исчезает: 1 — когда взрыв доиграл (как в задании), 0.5 — на середине
+
+	// ----- обломки -----
+	GearCopies:  3,        // сколько шестерёнок (общих для всех машин)
+	DebrisScale: 1,        // множитель к размеру обломков (1 — оставить как на макете)
+	SpeedMin:    250,      // px/с: начальная скорость обломка, от
+	SpeedMax:    600,      //                                  до
+	Drag:        3,        // торможение: больше — быстрее обломки останавливаются
+	SpinMax:     720,      // град/с: максимальное вращение (направление случайное, тоже затухает)
+	LifeMin:     1.5,      // с: сколько обломок лежит на арене, от
+	LifeMax:     2.5,      //                                    до
+	FadeStart:   0.5,      // с какой доли жизни обломок начинает таять (0.5 — со второй половины)
+};
+
+const MonsterPartTypes = ["Колесо"];   // спрайты, прикреплённые к Монстру: прячутся вместе с ним (добавь свои, если есть)
+
+// Окно победы/проигрыша ставит игру на паузу (timeScale = 0) и заморозило бы взрыв,
+// поэтому показываем его не сразу, а чуть позже
+const EndPopupDelay = 1.2;       // с: пауза между гибелью Монстра (или последнего охотника) и окном итогов
+let EndPopupTimer = -1;          // секунд до окна итогов (-1 — не запланировано)
+let EndPopupVictory = false;     // какое окно покажем: победа или проигрыш
+
+const MissingTypes = new Set();  // чтобы про отсутствующий спрайт предупредить в консоли один раз
+let FxSizes = {};                // имя спрайта -> { w, h }: размер, который ты выставил образцу на макете
+
+// вызывается в начале раунда (StartGame)
+function ResetDeathFx(runtime)
+{
+	Effects = [];
+	EndPopupTimer = -1;
+	EndPopupVictory = false;
+
+	// Образцы эффектов, которые лежат на макете: запоминаем их размер (как ты его выставил в редакторе)
+	// и убираем, арену они засорять не должны. Нет образца — спрайт будет размером с загруженную картинку
+	FxSizes = {};
+	const names = [FX.ExplosionType, FX.GearType, ...FX.HunterParts.map(p => p[0]), ...FX.MonsterParts.map(p => p[0])];
+	for (const name of names)
 	{
-		const boom = Boom.createInstance(layerName, x, y);
-		boom.addEventListener("animationend", () => { if (!boom.dead) boom.destroy(); });
-		Effects.push({ inst: boom, age: 0, life: ExplosionSpriteTime });
-		return;
-	}
-
-	const Spark = runtime.objects[CFG.LaserType];
-	if (!Spark) return;
-
-	for (let i = 0; i < SparkCount; i++)
-	{
-		const angle = Rand(0, Math.PI * 2);
-		const spark = Spark.createInstance(layerName, x, y);
-		spark.angle = angle;
-		Effects.push({
-			inst: spark, age: 0, life: ExplosionTime,
-			dx: Math.cos(angle), dy: Math.sin(angle),
-			speed: Rand(SparkSpeedMin, SparkSpeedMax)
-		});
+		const samples = runtime.objects[name]?.getAllInstances() ?? [];
+		if (samples.length > 0) FxSizes[name] = { w: samples[0].width, h: samples[0].height };
+		for (const old of samples) old.destroy();
 	}
 }
 
-function UpdateEffects(runtime, dt)
+// ставит новому спрайту размер образца с макета (если образец был)
+function ApplyFxSize(inst, name)
 {
+	const size = FxSizes[name];
+	if (!size) return;
+
+	inst.width = size.w;
+	inst.height = size.h;
+}
+
+// тип объекта по имени; если спрайта в проекте нет — один раз предупреждаем в консоли (F12)
+function GetFxType(runtime, name)
+{
+	const type = runtime.objects[name];
+	if (!type && !MissingTypes.has(name))
+	{
+		MissingTypes.add(name);
+		console.warn("Эффекты гибели: в проекте нет спрайта «" + name + "» — он не будет показан");
+	}
+	return type;
+}
+
+// Взрыв + обломки на месте машины.
+// onHide вызовется, когда машину пора убрать с арены (взрыв доиграл)
+function PlayDeathFx(runtime, machine, isMonster, onHide)
+{
+	const x = machine.x;
+	const y = machine.y;
+	const layerName = machine.layer.name;
+
+	Beep(120, 0.5);
+	SpawnDebris(runtime, x, y, layerName, isMonster);   // обломки — первыми, чтобы взрыв рисовался поверх
+	SpawnExplosion(runtime, x, y, layerName, onHide);
+}
+
+function SpawnExplosion(runtime, x, y, layerName, onHide)
+{
+	const type = GetFxType(runtime, FX.ExplosionType);
+	let boom = null;
+	let frames = FX.ExplosionFrames;
+
+	if (type)
+	{
+		boom = type.createInstance(layerName, x, y);
+		ApplyFxSize(boom, FX.ExplosionType);   // размер как на макете
+		boom.isCollisionEnabled = false;
+		boom.stopAnimation?.();                 // кадры переключаем сами: длительность не зависит от настроек анимации в редакторе
+		boom.animationFrame = 0;
+		frames = boom.animationFrameCount || frames;
+
+		if (FX.ExplosionSize > 0)
+		{
+			const k = FX.ExplosionSize / (Math.max(boom.width, boom.height) || FX.ExplosionSize);
+			boom.width *= k;
+			boom.height *= k;
+		}
+	}
+
+	// нет спрайта — игра всё равно работает: машина исчезнет через то же время, просто без картинки
+	Effects.push({ kind: "boom", inst: boom, age: 0, life: frames / FX.ExplosionFps, frames, onHide });
+}
+
+function SpawnDebris(runtime, x, y, layerName, isMonster)
+{
+	// что и в каком количестве вылетает: детали своей машины + шестерёнка
+	const parts = [...(isMonster ? FX.MonsterParts : FX.HunterParts), [FX.GearType, FX.GearCopies]];
+
+	for (const [name, count] of parts)
+	{
+		const type = GetFxType(runtime, name);
+		if (!type) continue;
+
+		// Копии одной детали разводим по кругу поровну (две двери — в противоположные стороны),
+		// иначе они могут вылететь в одну сторону и лечь друг на друга — будет казаться, что она одна.
+		// Сам круг повёрнут случайно, так что в целом направление всё равно случайное
+		const spin0 = Rand(0, Math.PI * 2);
+
+		for (let i = 0; i < count; i++)
+		{
+			const piece = type.createInstance(layerName, x, y);
+			ApplyFxSize(piece, name);              // размер как на макете
+			piece.isCollisionEnabled = false;      // обломки ни с чем не сталкиваются
+			piece.angle = Rand(0, Math.PI * 2);
+			if (FX.DebrisScale !== 1)
+			{
+				piece.width *= FX.DebrisScale;
+				piece.height *= FX.DebrisScale;
+			}
+
+			const dir = spin0 + (i / count) * Math.PI * 2 + Rand(-0.4, 0.4);   // своя сторона + небольшой случайный разброс
+			const speed = Rand(FX.SpeedMin, FX.SpeedMax);
+			Effects.push({
+				kind: "debris", inst: piece, age: 0, life: Rand(FX.LifeMin, FX.LifeMax),
+				vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed,
+				spin: Rand(-FX.SpinMax, FX.SpinMax) * Math.PI / 180
+			});
+		}
+	}
+}
+
+// каждый кадр (из Tick): кадры взрыва, полёт обломков, удаление отыгравших эффектов
+function UpdateEffects(runtime)
+{
+	const dt = runtime.dt;
+	if (dt <= 0) return;   // пауза (всплывающее окно)
+
 	for (let i = Effects.length - 1; i >= 0; i--)
 	{
 		const fx = Effects[i];
-		if (fx.inst.dead) { Effects.splice(i, 1); continue; }
+		const inst = fx.inst;
+		if (inst?.dead) { Effects.splice(i, 1); continue; }   // уже удалён
 
 		fx.age += dt;
-		if (fx.age >= fx.life)
+
+		if (fx.kind === "boom")
 		{
-			fx.inst.destroy();
-			Effects.splice(i, 1);
-			continue;
+			// кадр взрыва по времени; на последнем кадре стоим до конца
+			if (inst) inst.animationFrame = Math.min(Math.floor(fx.age * FX.ExplosionFps), fx.frames - 1);
+
+			// машину убираем с арены, когда взрыв дошёл до нужного момента (по умолчанию — до конца)
+			if (fx.onHide && fx.age >= fx.life * Math.min(FX.HideAt, 1))
+			{
+				const hide = fx.onHide;
+				fx.onHide = null;
+				hide();
+			}
+		}
+		else   // обломок
+		{
+			const k = Math.exp(-FX.Drag * dt);      // скорость и вращение плавно затухают
+			fx.vx *= k;
+			fx.vy *= k;
+			fx.spin *= k;
+
+			inst.x += fx.vx * dt;
+			inst.y += fx.vy * dt;
+			inst.angle += fx.spin * dt;
+
+			const t = fx.age / fx.life;             // 0…1: какая часть жизни прошла
+			inst.opacity = t < FX.FadeStart ? 1 : Math.max(0, 1 - (t - FX.FadeStart) / (1 - FX.FadeStart));
 		}
 
-		if (fx.speed)   // искра: летит и гаснет
+		if (fx.age >= fx.life)
 		{
-			fx.inst.x += fx.dx * fx.speed * dt;
-			fx.inst.y += fx.dy * fx.speed * dt;
-			fx.inst.opacity = 1 - fx.age / fx.life;
+			inst?.destroy();
+			Effects.splice(i, 1);
 		}
 	}
+}
+
+// ===== Гибель Монстра =====
+// Монстра не удаляем (код в десятке мест берёт его через getFirstInstance), а «выключаем»:
+// без столкновений, езды, цели для охотников и лучей. После взрыва он скрывается.
+function KillMonster(runtime)
+{
+	const monster = runtime.objects[CFG.MonsterType]?.getFirstInstance();
+	if (!monster || monster.downed) return;   // уже взрывается — второй раз не надо
+
+	monster.downed = true;
+	monster.isCollisionEnabled = false;
+	const drive = monster.behaviors.Машина;
+	if (drive) drive.isEnabled = false;
+
+	PlayDeathFx(runtime, monster, true, () =>
+	{
+		if (!monster.dead) SetMachineVisible(runtime, monster, false);   // взрыв доиграл — Монстр исчезает
+	});
+
+	ScheduleEndPopup(false);   // окно проигрыша — после взрыва
+}
+
+// запланировать окно итогов (если уже запланировано — ничего не меняем)
+function ScheduleEndPopup(victory)
+{
+	if (EndPopupTimer >= 0) return;
+	EndPopupTimer = EndPopupDelay;
+	EndPopupVictory = victory;
+}
+
+// каждый кадр (из Tick)
+function UpdateEndPopup(runtime)
+{
+	if (EndPopupTimer < 0) return;
+
+	EndPopupTimer -= runtime.dt;
+	if (EndPopupTimer > 0) return;
+
+	EndPopupTimer = -1;
+	ShowPopup(runtime, true, EndPopupVictory);
+}
+
+// Монстры, которые ещё в бою (взорванный Монстр — не цель и не ловит лучи)
+function LiveMonsters(runtime)
+{
+	return Instances(runtime, CFG.MonsterType).filter(m => !m.downed && !m.dead);
 }
 
 // ===================================================
@@ -1800,7 +2027,7 @@ function TickHunters(runtime)
 	const dt = runtime.dt;
 	if (dt <= 0) return;   // пауза (всплывающее окно)
 
-	const monsters = Instances(runtime, CFG.MonsterType);
+	const monsters = LiveMonsters(runtime);
 	TrackMonsters(monsters, dt);
 
 	for (const hunter of Instances(runtime, CFG.HunterType))
@@ -1924,7 +2151,7 @@ function Fire(runtime, hunter, st, angle)
 function UpdateLasers(runtime, dt)
 {
 	const walls = Instances(runtime, CFG.WallType);
-	const monsters = Instances(runtime, CFG.MonsterType);
+	const monsters = LiveMonsters(runtime);
 	const step = CFG.LaserSpeed * dt;
 
 	for (let i = lasers.length - 1; i >= 0; i--)
@@ -1980,10 +2207,10 @@ function UpdateLasers(runtime, dt)
 // попадание лазера снимает HP Монстра (общий HP игры)
 function DamageMonster(runtime, damage)
 {
-	if (Invuln > 0 || HP <= 0) return;   // пока машина неуязвима, урон не проходит
+	if (Invuln > 0 || HP <= 0) return;   // пока машина неуязвима (или уже взорвана), урон не проходит
 
 	HP -= damage;
-	if (HP <= 0) ShowPopup(runtime, true);   // жизни кончились — меню проигрыша
+	if (HP <= 0) KillMonster(runtime);   // взрыв, обломки, потом окно проигрыша
 }
 
 // скорость Монстра по смещению за кадр (нужна для упреждения)
