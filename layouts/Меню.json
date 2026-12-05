@@ -355,6 +355,41 @@
 							1
 						]
 					}
+				},
+				{
+					"type": "ШкалаГромкости",
+					"properties": {
+						"value": 100,
+						"minimum": 0,
+						"maximum": 100,
+						"step": 1,
+						"tooltip": "Громкость",
+						"initially-visible": false,
+						"enabled": true,
+						"id": "volume-slider",
+						"class": ""
+					},
+					"uid": 82,
+					"sid": 648761390025312,
+					"tags": "",
+					"instanceVariables": {},
+					"behaviors": {},
+					"showing": true,
+					"locked": false,
+					"world": {
+						"x": 843,
+						"y": 536,
+						"width": 240,
+						"height": 34,
+						"originX": 0,
+						"originY": 0,
+						"color": [
+							1,
+							1,
+							1,
+							1
+						]
+					}
 				}
 			],
 			"sid": 125629603166509,
