@@ -119,6 +119,7 @@
 			"Аптечка",
 			"Бронь",
 			"Спрайт3",
+			"РамкаМатча",
 			"explosion_crush",
 			"debris_hunter_bumper",
 			"debris_door_hunter",
@@ -173,7 +174,16 @@
 			"subfolders": []
 		},
 		"font": {
-			"items": [],
+			"items": [
+				{
+					"name": "Orbitron-VariableFont_wght.ttf",
+					"type": "application/font-sfnt",
+					"sid": 739450868190415,
+					"file-info": {
+						"purpose": "none"
+					}
+				}
+			],
 			"subfolders": []
 		},
 		"icon": {
