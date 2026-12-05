@@ -65,31 +65,53 @@ runOnStartup(async runtime =>
 // ===== Меню: кнопки выбора роли =====
 function StartMenu(runtime)
 {
+	StartAudioScene(runtime, "main_menu_theme.opus");
 	runtime.timeScale = 1;   // снимаем паузу, если вышли в меню из окна
 
 	const hunterBtn = runtime.objects.КнопкаОхотника.getFirstInstance();
 	const minicBtn  = runtime.objects.КнопкаМиника.getFirstInstance();
 	const settingsBtn = runtime.objects.КнопкаНастроек.getFirstInstance();
 	const volumeBtn = runtime.objects.КнопкаГромкости.getFirstInstance();
+	const slider = runtime.objects.ШкалаГромкости.getFirstInstance();
+	slider.minimum = 0;
+	slider.maximum = 100;
+	slider.step = 1;
+	slider.value = SoundVolume;
+	volumeBtn.isEnabled = false;
+	// Подпись над шкалой должна читаться и в отключённом состоянии кнопки.
+	volumeBtn.setCssStyle("opacity", "1");
+	volumeBtn.setCssStyle("background", "#181818");
+	volumeBtn.setCssStyle("color", "#fff");
+	volumeBtn.setCssStyle("-webkit-text-fill-color", "#fff");
+	volumeBtn.setCssStyle("font-weight", "bold");
+
 
 	function ShowSettings(open)
 	{
 		hunterBtn.isVisible = !open;
 		minicBtn.isVisible = !open;
 		settingsBtn.text = open ? "Назад" : "Настройки";
+		slider.isVisible = open;
 		volumeBtn.isVisible = open;
 		volumeBtn.text = "Громкость: " + SoundVolume + "%";
 	}
 
-	settingsBtn.addEventListener("click", () => ShowSettings(!volumeBtn.isVisible));
-	volumeBtn.addEventListener("click", () =>
+	settingsBtn.addEventListener("click", () => { EnableSound(); ShowSettings(!volumeBtn.isVisible); });
+	function SetVolume(value)
 	{
-		// По кругу: 100% → 50% → 0% → 100%.
-		SoundVolume = SoundVolume === 0 ? 100 : SoundVolume - 50;
+		EnableSound();
+		SoundVolume = Number(value);
 		if (MasterGain) MasterGain.gain.value = SoundVolume / 100;
 		volumeBtn.text = "Громкость: " + SoundVolume + "%";
-		Beep(600, 0.15);
-	});
+	}
+	// input срабатывает прямо во время перетаскивания, change — при отпускании.
+	function OnSliderInput(e)
+	{
+		if (e.target.closest?.("#volume-slider")) SetVolume(e.target.value);
+	}
+	document.addEventListener("input", OnSliderInput);
+	slider.addEventListener("destroy", () => document.removeEventListener("input", OnSliderInput));
+	slider.addEventListener("change", () => SetVolume(slider.value));
 	ShowSettings(false);
 
 	hunterBtn?.addEventListener("click", () => SelectRole(runtime, true));
@@ -108,6 +130,8 @@ function SelectRole(runtime, hunter)
 // ===== Начало игры =====
 function StartGame(runtime)
 {
+	StartAudioScene(runtime, IsHunter ? "monsters_theme.mp3" : "hunters_theme.mp3");
+	PlayClip("background_noise.mp3", 0.03, true);   // непрерывный фон арены
 	runtime.timeScale = 1;   // новый раунд всегда без паузы
 	HP = HPMax;
 	Victory = false;
@@ -192,6 +216,20 @@ function ShowPopup(runtime, show, victory = false)
 
 	// пауза: 0 — время стоит, 1 — идёт
 	runtime.timeScale = show ? 0 : 1;
+	if (show && (victory || HP <= 0 || GameTimeLeft <= 0))
+	{
+		if (!RoundAudioEnded)
+		{
+			RoundAudioEnded = true;
+			StopSceneSounds();
+			PlayClip(victory ? "success.mp3" : "failure.mp3", 0.5);
+		}
+	}
+	else if (AudioCtx)
+	{
+		if (show) AudioCtx.suspend().catch(() => {});
+		else EnableSound();
+	}
 }
 
 // ===== Камера: следим за машиной, на скорости отдаляемся =====
@@ -408,6 +446,7 @@ function Controls(runtime, car)
 	const shift = key.isKeyDown("ShiftLeft") || key.isKeyDown("ShiftRight");
 
 	// ускорение: на Shift тратится, без Shift восстанавливается
+	if (runtime.dt > 0) UpdateEngine(up, down, (car.behaviors.Машина ?? car.behaviors.Пуля).speed);
 	const boost = shift && !BoostLocked;
 	BoostLeft += boost ? -runtime.dt : runtime.dt;
 	BoostLeft = Math.min(Math.max(BoostLeft, 0), BoostMax);
@@ -673,7 +712,7 @@ function UpdateEvents(runtime, car)
 		StartEvent(runtime, CurrentEvent);
 
 		EventTimeLeft = EventInterval;
-		Beep(900, 0.4);   // длинный сигнал: ивент начался
+		PlayClip("effect_start.mp3", 0.35);   // длинный сигнал: ивент начался
 	}
 
 	// отсчёт до смены ивента виден всегда.
@@ -687,7 +726,7 @@ function UpdateEvents(runtime, car)
 		label.text = "Через " + seconds + " с: " + NextEvent;
 		label.isVisible = !warning || EventTimeLeft % 0.5 > 0.15;
 	}
-	if (warning && seconds !== before) Beep(600, 0.15);
+	if (seconds <= 5 && seconds !== before) PlayClip("timer.mp3", 0.03);
 
 	// то, что ивенты делают каждый кадр
 	if (CurrentEvent === EVENT_WALLS) UpdateTempWalls(runtime, car);
@@ -727,7 +766,7 @@ function RandomFreePoint(runtime)
 	return null;
 }
 
-// короткий звуковой сигнал. Звуковых файлов нет: звук создаёт сам браузер
+// Аудиофайлы проекта воспроизводятся через общий регулятор громкости.
 let AudioCtx = null;
 let MasterGain = null;
 let SoundVolume = 100;   // общий уровень в процентах, хранится между раундами
@@ -745,22 +784,82 @@ function EnableSound()
 	if (AudioCtx.state === "suspended") AudioCtx.resume().catch(() => {});
 }
 
-function Beep(frequency, seconds)
-{
-	if (SoundVolume === 0) return;
-	EnableSound();
-	if (!AudioCtx) return;
+// Один общий регулятор для музыки, двигателя и эффектов.
+let AudioRuntime;
+let AudioScene = 0;
+let RoundAudioEnded = false;
+let EngineClip = "";
+let EngineChange = 0;
+let NextShotSound = 1;
+const ClipBuffers = new Map();
+const PlayingClips = new Set();
 
-	const now = AudioCtx.currentTime;
-	const sound = AudioCtx.createOscillator();
-	const volume = AudioCtx.createGain();
-	sound.frequency.value = frequency;                               // высота звука
-	volume.gain.setValueAtTime(0.15, now);                           // громкость
-	volume.gain.exponentialRampToValueAtTime(0.001, now + seconds);  // плавно затихает
-	sound.connect(volume);
-	volume.connect(MasterGain);
-	sound.start(now);
-	sound.stop(now + seconds);
+function StopSceneSounds()
+{
+	AudioScene++;
+	for (const source of PlayingClips) source.stop();
+	PlayingClips.clear();
+	EngineClip = "";
+}
+
+function StartAudioScene(runtime, theme)
+{
+	StopSceneSounds();
+	AudioRuntime = runtime;
+	NextShotSound = 1;
+	RoundAudioEnded = false;
+	EnableSound();
+	PlayClip(theme, 0.035, true);
+}
+
+async function PlayClip(name, level, loop = false, engine = false)
+{
+	if (!AudioCtx || (!loop && SoundVolume === 0)) return;
+	const scene = AudioScene;
+	const engineChange = EngineChange;
+	try
+	{
+		if (!ClipBuffers.has(name))
+		{
+			const buffer = AudioRuntime.assets.getProjectFileUrl(name)
+				.then(url => fetch(url)).then(response => response.arrayBuffer())
+				.then(data => AudioCtx.decodeAudioData(data));
+			ClipBuffers.set(name, buffer);
+		}
+		const buffer = await ClipBuffers.get(name);
+		if (scene !== AudioScene || (engine && engineChange !== EngineChange)) return;
+		const source = AudioCtx.createBufferSource();
+		source.buffer = buffer;
+		source.loop = loop;
+		source.engine = engine;
+		const gain = AudioCtx.createGain();
+		gain.gain.value = level;
+		source.connect(gain);
+		gain.connect(MasterGain);
+		source.onended = () => {
+			PlayingClips.delete(source);
+			source.disconnect();
+			gain.disconnect();
+		};
+		PlayingClips.add(source);
+		source.start();
+	}
+	catch (error) { console.warn("Ошибка аудио", name, error); }
+}
+
+function UpdateEngine(up, down, speed)
+{
+	if (RoundAudioEnded) return;
+	const braking = (down && speed > 1) || (up && speed < -1);
+	const moving = up || down || Math.abs(speed) > 1;
+	const name = braking ? "car_brakes.mp3" : moving ? "car_acceleration.mp3" : "car_static.mp3";
+	if (name === EngineClip) return;
+	EngineClip = name;
+	EngineChange++;
+	for (const source of PlayingClips)
+		if (source.engine) source.stop();
+	const level = name === "car_static.mp3" ? 0.22 : 0.09;
+	PlayClip(name, level, true, true);
 }
 
 // ===== Ивент «Отключение света» =====
@@ -1453,7 +1552,12 @@ function PlayDeathFx(runtime, machine, isMonster, onHide)
 	const y = machine.y;
 	const layerName = machine.layer.name;
 
-	Beep(120, 0.5);
+	if (machine === Player) PlayClip("death.mp3", 0.45);
+	else
+	{
+		PlayClip("explosion.mp3", 0.45);
+		PlayClip("success.mp3", 0.25);
+	}
 	SpawnDebris(runtime, x, y, layerName, isMonster);   // обломки — первыми, чтобы взрыв рисовался поверх
 	SpawnExplosion(runtime, x, y, layerName, onHide);
 }
@@ -2166,6 +2270,8 @@ function Fire(runtime, hunter, st, angle)
 	const mx = mount.x + Math.cos(angle) * CFG.GunMuzzle;
 	const my = mount.y + Math.sin(angle) * CFG.GunMuzzle;
 
+	PlayClip("gun_shot" + NextShotSound + ".mp3", 0.18);
+	NextShotSound = NextShotSound % 3 + 1;
 	st.shots++;   // боезапас уменьшился
 
 	// ствол упёрся в стену — луч гаснет сразу
