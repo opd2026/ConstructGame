@@ -130,7 +130,8 @@ function SelectRole(runtime, hunter)
 // ===== Начало игры =====
 function StartGame(runtime)
 {
-	StartAudioScene(runtime, IsHunter ? "monsters_theme.opus" : "hunters_theme.opus");
+	StartAudioScene(runtime, IsHunter ? "monsters_theme.mp3" : "hunters_theme.mp3");
+	PlayClip("background_noise.mp3", 0.03, true);   // непрерывный фон арены
 	runtime.timeScale = 1;   // новый раунд всегда без паузы
 	HP = HPMax;
 	Victory = false;
@@ -445,7 +446,7 @@ function Controls(runtime, car)
 	const shift = key.isKeyDown("ShiftLeft") || key.isKeyDown("ShiftRight");
 
 	// ускорение: на Shift тратится, без Shift восстанавливается
-	if (runtime.dt > 0) UpdateEngine(up, down);
+	if (runtime.dt > 0) UpdateEngine(up, down, (car.behaviors.Машина ?? car.behaviors.Пуля).speed);
 	const boost = shift && !BoostLocked;
 	BoostLeft += boost ? -runtime.dt : runtime.dt;
 	BoostLeft = Math.min(Math.max(BoostLeft, 0), BoostMax);
@@ -711,7 +712,7 @@ function UpdateEvents(runtime, car)
 		StartEvent(runtime, CurrentEvent);
 
 		EventTimeLeft = EventInterval;
-		PlayClip("effect_start.mp3", 0.45);   // длинный сигнал: ивент начался
+		PlayClip("effect_start.mp3", 0.35);   // длинный сигнал: ивент начался
 	}
 
 	// отсчёт до смены ивента виден всегда.
@@ -725,7 +726,7 @@ function UpdateEvents(runtime, car)
 		label.text = "Через " + seconds + " с: " + NextEvent;
 		label.isVisible = !warning || EventTimeLeft % 0.5 > 0.15;
 	}
-	if (warning && seconds !== before) PlayClip("timer.mp3", 0.30);
+	if (seconds <= 5 && seconds !== before) PlayClip("timer.mp3", 0.03);
 
 	// то, что ивенты делают каждый кадр
 	if (CurrentEvent === EVENT_WALLS) UpdateTempWalls(runtime, car);
@@ -789,6 +790,7 @@ let AudioScene = 0;
 let RoundAudioEnded = false;
 let EngineClip = "";
 let EngineChange = 0;
+let NextShotSound = 1;
 const ClipBuffers = new Map();
 const PlayingClips = new Set();
 
@@ -804,10 +806,10 @@ function StartAudioScene(runtime, theme)
 {
 	StopSceneSounds();
 	AudioRuntime = runtime;
+	NextShotSound = 1;
 	RoundAudioEnded = false;
 	EnableSound();
-	PlayClip(theme, 0.22, true);
-	if (runtime.layout.name === GAME_LAYOUT) PlayClip("background_noise.mp3", 0.04, true);
+	PlayClip(theme, 0.035, true);
 }
 
 async function PlayClip(name, level, loop = false, engine = false)
@@ -845,16 +847,19 @@ async function PlayClip(name, level, loop = false, engine = false)
 	catch (error) { console.warn("Ошибка аудио", name, error); }
 }
 
-function UpdateEngine(up, down)
+function UpdateEngine(up, down, speed)
 {
 	if (RoundAudioEnded) return;
-	const name = down ? "car_brakes.mp3" : up ? "car_acceleration.mp3" : "car_static.mp3";
+	const braking = (down && speed > 1) || (up && speed < -1);
+	const moving = up || down || Math.abs(speed) > 1;
+	const name = braking ? "car_brakes.mp3" : moving ? "car_acceleration.mp3" : "car_static.mp3";
 	if (name === EngineClip) return;
 	EngineClip = name;
 	EngineChange++;
 	for (const source of PlayingClips)
 		if (source.engine) source.stop();
-	PlayClip(name, 0.09, true, true);
+	const level = name === "car_static.mp3" ? 0.22 : 0.09;
+	PlayClip(name, level, true, true);
 }
 
 // ===== Ивент «Отключение света» =====
@@ -1547,7 +1552,12 @@ function PlayDeathFx(runtime, machine, isMonster, onHide)
 	const y = machine.y;
 	const layerName = machine.layer.name;
 
-	PlayClip(isMonster ? "death.mp3" : "explosion.mp3", 0.45);
+	if (machine === Player) PlayClip("death.mp3", 0.45);
+	else
+	{
+		PlayClip("explosion.mp3", 0.45);
+		PlayClip("success.mp3", 0.25);
+	}
 	SpawnDebris(runtime, x, y, layerName, isMonster);   // обломки — первыми, чтобы взрыв рисовался поверх
 	SpawnExplosion(runtime, x, y, layerName, onHide);
 }
@@ -2260,7 +2270,8 @@ function Fire(runtime, hunter, st, angle)
 	const mx = mount.x + Math.cos(angle) * CFG.GunMuzzle;
 	const my = mount.y + Math.sin(angle) * CFG.GunMuzzle;
 
-	PlayClip("gun_shot" + (1 + st.shots % 3) + ".mp3", 0.18);
+	PlayClip("gun_shot" + NextShotSound + ".mp3", 0.18);
+	NextShotSound = NextShotSound % 3 + 1;
 	st.shots++;   // боезапас уменьшился
 
 	// ствол упёрся в стену — луч гаснет сразу

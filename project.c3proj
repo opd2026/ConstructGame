@@ -49,6 +49,13 @@
 			"bundled": false
 		},
 		{
+			"type": "plugin",
+			"id": "sliderbar",
+			"name": "Ползунок",
+			"author": "Scirra",
+			"bundled": false
+		},
+		{
 			"type": "behavior",
 			"id": "Bullet",
 			"name": "Пуля",
@@ -73,13 +80,6 @@
 			"type": "behavior",
 			"id": "solid",
 			"name": "Твёрдый",
-			"author": "Scirra",
-			"bundled": false
-		},
-		{
-			"type": "plugin",
-			"id": "sliderbar",
-			"name": "Slider bar",
 			"author": "Scirra",
 			"bundled": false
 		}
@@ -346,8 +346,8 @@
 					}
 				},
 				{
-					"name": "hunters_theme.opus",
-					"type": "audio/ogg",
+					"name": "hunters_theme.mp3",
+					"type": "audio/mpeg",
 					"sid": 639856100012321,
 					"file-info": {
 						"purpose": "none"
@@ -355,15 +355,15 @@
 				},
 				{
 					"name": "main_menu_theme.opus",
-					"type": "audio/ogg",
+					"type": "application/octet-stream",
 					"sid": 639856100012322,
 					"file-info": {
 						"purpose": "none"
 					}
 				},
 				{
-					"name": "monsters_theme.opus",
-					"type": "audio/ogg",
+					"name": "monsters_theme.mp3",
+					"type": "audio/mpeg",
 					"sid": 639856100012323,
 					"file-info": {
 						"purpose": "none"
@@ -381,6 +381,22 @@
 					"name": "timer.mp3",
 					"type": "audio/mpeg",
 					"sid": 639856100012325,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "hunters_theme.opus",
+					"type": "audio/ogg; codecs=opus",
+					"sid": 973078533955469,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "monsters_theme.opus",
+					"type": "audio/ogg; codecs=opus",
+					"sid": 952523036306015,
 					"file-info": {
 						"purpose": "none"
 					}
