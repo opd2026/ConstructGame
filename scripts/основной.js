@@ -1,3 +1,5 @@
+import { MountChannelTransition, MountMainMenu, MountRoundDialog } from "./main-menu.js";
+
 // ===== Переменные игры =====
 const HPMax = 3;     // жизни монстра
 let HP = HPMax;      // сколько жизней осталось
@@ -18,7 +20,7 @@ let BoostLeft = BoostMax; // сколько осталось
 let BoostLocked = false;  // true — запас кончился, ждём полного восстановления
 let BarWidth = 0;         // полная ширина шкалы
 
-let IsHunter = true;      // выбор в меню: true — охотник, false — миник
+let PlayerIsMonster = true;
 
 const WheelMaxTurn = 30;  // на сколько градусов поворачиваются колёса
 let WheelTurn = 0;        // текущий поворот колёс
@@ -63,74 +65,73 @@ runOnStartup(async runtime =>
 });
 
 // ===== Меню: кнопки выбора роли =====
-function StartMenu(runtime)
+let CloseChannelTransition;
+
+function SwitchChannel(runtime, layout)
 {
-	StartAudioScene(runtime, "main_menu_theme.opus");
-	runtime.timeScale = 1;   // снимаем паузу, если вышли в меню из окна
-
-	const hunterBtn = runtime.objects.КнопкаОхотника.getFirstInstance();
-	const minicBtn  = runtime.objects.КнопкаМиника.getFirstInstance();
-	const settingsBtn = runtime.objects.КнопкаНастроек.getFirstInstance();
-	const volumeBtn = runtime.objects.КнопкаГромкости.getFirstInstance();
-	const slider = runtime.objects.ШкалаГромкости.getFirstInstance();
-	slider.minimum = 0;
-	slider.maximum = 100;
-	slider.step = 1;
-	slider.value = SoundVolume;
-	volumeBtn.isEnabled = false;
-	// Подпись над шкалой должна читаться и в отключённом состоянии кнопки.
-	volumeBtn.setCssStyle("opacity", "1");
-	volumeBtn.setCssStyle("background", "#181818");
-	volumeBtn.setCssStyle("color", "#fff");
-	volumeBtn.setCssStyle("-webkit-text-fill-color", "#fff");
-	volumeBtn.setCssStyle("font-weight", "bold");
-
-
-	function ShowSettings(open)
-	{
-		hunterBtn.isVisible = !open;
-		minicBtn.isVisible = !open;
-		settingsBtn.text = open ? "Назад" : "Настройки";
-		slider.isVisible = open;
-		volumeBtn.isVisible = open;
-		volumeBtn.text = "Громкость: " + SoundVolume + "%";
-	}
-
-	settingsBtn.addEventListener("click", () => { EnableSound(); ShowSettings(!volumeBtn.isVisible); });
-	function SetVolume(value)
-	{
-		EnableSound();
-		SoundVolume = Number(value);
-		if (MasterGain) MasterGain.gain.value = SoundVolume / 100;
-		volumeBtn.text = "Громкость: " + SoundVolume + "%";
-	}
-	// input срабатывает прямо во время перетаскивания, change — при отпускании.
-	function OnSliderInput(e)
-	{
-		if (e.target.closest?.("#volume-slider")) SetVolume(e.target.value);
-	}
-	document.addEventListener("input", OnSliderInput);
-	slider.addEventListener("destroy", () => document.removeEventListener("input", OnSliderInput));
-	slider.addEventListener("change", () => SetVolume(slider.value));
-	ShowSettings(false);
-
-	hunterBtn?.addEventListener("click", () => SelectRole(runtime, true));
-	minicBtn?.addEventListener("click",  () => SelectRole(runtime, false));
-
-	SetupHunterCountMenu(runtime);   // выбор числа охотников (4–8)
+	if (CloseChannelTransition) return;
+	CloseChannelTransition = MountChannelTransition(() => {
+		try
+		{
+			runtime.goToLayout(layout);
+		}
+		catch (error)
+		{
+			FinishChannelTransition();
+			throw error;
+		}
+	});
 }
 
-function SelectRole(runtime, hunter)
+function FinishChannelTransition()
 {
-	IsHunter = hunter;
-	if (SoundVolume > 0) EnableSound();
-	runtime.goToLayout(GAME_LAYOUT);
+	CloseChannelTransition?.();
+	CloseChannelTransition = undefined;
+}
+
+const MenuTheme = "main_menu_theme.opus";
+// Имя импортированного файла проекта с зацикленной нарезкой арены.
+const MenuFootage = "";
+let UnmountMenu;
+
+function StartMenu(runtime)
+{
+	FinishChannelTransition();
+	ClearRoundMenu();
+	UnmountMenu?.();
+	StartAudioScene(runtime, MenuTheme);
+	runtime.timeScale = 1;
+	UnmountMenu = MountMainMenu({
+		count: HunterCount,
+		minCount: HunterCountMin,
+		maxCount: HunterCountMax,
+		volume: SoundVolume,
+		onCount: count => { HunterCount = count; },
+		onVolume: value => {
+			EnableSound();
+			SoundVolume = value;
+			if (MasterGain) MasterGain.gain.value = value / 100;
+		},
+		onInteract: EnableSound,
+		onStandby: standby => {
+			if (standby) StopSceneSounds();
+			else StartAudioScene(runtime, MenuTheme);
+		},
+		onPlay: role => {
+			PlayerIsMonster = role === "monster";
+			SwitchChannel(runtime, GAME_LAYOUT);
+		},
+		footage: MenuFootage ? runtime.assets.getProjectFileUrl(MenuFootage) : null,
+	});
 }
 
 // ===== Начало игры =====
 function StartGame(runtime)
 {
-	StartAudioScene(runtime, IsHunter ? "monsters_theme.mp3" : "hunters_theme.mp3");
+	FinishChannelTransition();
+	UnmountMenu?.();
+	UnmountMenu = undefined;
+	StartAudioScene(runtime, PlayerIsMonster ? "monsters_theme.mp3" : "hunters_theme.mp3");
 	PlayClip("background_noise.mp3", 0.03, true);   // непрерывный фон арены
 	runtime.timeScale = 1;   // новый раунд всегда без паузы
 	HP = HPMax;
@@ -165,7 +166,7 @@ function StartGame(runtime)
 	// выбираем, кем управляет игрок
 	const enemies = runtime.objects.enemy.getAllInstances();
 
-	Player = IsHunter
+	Player = PlayerIsMonster
 		? runtime.objects.car.getFirstInstance()
 		: enemies[Math.floor(Math.random() * enemies.length)] ?? null;
 
@@ -177,58 +178,97 @@ function StartGame(runtime)
 	SetupPopup(runtime);
 }
 
-// ===== Всплывающее окно (лежит на HUD) =====
-// объекты, из которых состоит окно — впиши сюда свои имена
-const PopupObjects = ["ОкноФон", "ОкноТекст", "КнопкаЗакрыть", "КнопкаМеню"];
+let CloseRoundDialog;
+let RemovePauseControls;
+
+function ClearRoundMenu()
+{
+	CloseRoundDialog?.();
+	CloseRoundDialog = undefined;
+	RemovePauseControls?.();
+	RemovePauseControls = undefined;
+}
 
 function SetupPopup(runtime)
 {
-	const openBtn  = runtime.objects.КнопкаОкна?.getFirstInstance();
-	const closeBtn = runtime.objects.КнопкаЗакрыть?.getFirstInstance();
-	const mainMenuBtn = runtime.objects.КнопкаМеню?.getFirstInstance();
+	ClearRoundMenu();
 
-	openBtn?.addEventListener("click",  () => ShowPopup(runtime, true));
-	closeBtn?.addEventListener("click", () => ShowPopup(runtime, false));
-	mainMenuBtn?.addEventListener("click", () => {runtime.goToLayout(MENU_LAYOUT)})
+	for (const name of ["ОкноФон", "ОкноТекст", "КнопкаЗакрыть", "КнопкаМеню", "ПобедныйТекст"])
+		for (const instance of runtime.objects[name]?.instances() ?? [])
+			instance.isVisible = false;
 
-	ShowPopup(runtime, false);   // при старте окно скрыто
+	const pauseButtonStyle = document.createElement("style");
+	pauseButtonStyle.textContent = `
+		.arena-pause-button {
+			--pause-accent: #4fe8ee;
+			box-sizing: border-box;
+			appearance: none;
+			padding: 0;
+			border: 1px solid var(--pause-accent);
+			border-radius: 2px;
+			background: #090e17;
+			color: #f4f7f8;
+			font-weight: 700;
+			white-space: nowrap;
+			cursor: pointer;
+		}
+		.arena-pause-button:hover,
+		.arena-pause-button:focus-visible {
+			background: #102b34;
+			box-shadow: 0 0 .7rem #4fe8ee55;
+		}
+		.arena-pause-button:focus-visible {
+			outline: 2px solid white;
+			outline-offset: 2px;
+		}
+		.arena-pause-button:active {
+			background: var(--pause-accent);
+			color: #090e17;
+		}
+	`;
+	document.head.append(pauseButtonStyle);
+
+	const openPause = () => ShowPopup(runtime, "pause");
+	runtime.objects.КнопкаОкна?.getFirstInstance()?.addEventListener("click", openPause);
+	function OnPauseShortcut(event)
+	{
+		if (event.key !== "Escape" || event.repeat || CloseRoundDialog) return;
+		event.preventDefault();
+		openPause();
+	}
+	document.addEventListener("keydown", OnPauseShortcut, true);
+	RemovePauseControls = () => {
+		document.removeEventListener("keydown", OnPauseShortcut, true);
+		pauseButtonStyle.remove();
+	};
 }
 
-function ShowPopup(runtime, show, victory = false)
+function ShowPopup(runtime, state, timedOut = false)
 {
-	const victoryTxt = runtime.objects.ПобедныйТекст?.getFirstInstance();
-	const closeBtn = runtime.objects.КнопкаЗакрыть?.getFirstInstance();
+	if (CloseRoundDialog) return;
 
-	for (const name of PopupObjects)
-		for (const inst of runtime.objects[name]?.instances() ?? [])
-			inst.isVisible = show;
+	runtime.timeScale = 0;
+	CloseRoundDialog = MountRoundDialog({
+		state,
+		timedOut,
+		onResume: () => {
+			CloseRoundDialog?.();
+			CloseRoundDialog = undefined;
+			runtime.timeScale = 1;
+			if (AudioCtx) EnableSound();
+		},
+		onMenu: () => SwitchChannel(runtime, MENU_LAYOUT),
+	});
 
-	if(victory){
-		victoryTxt.isVisible = true;
-		closeBtn.isVisible = false;
-	}else if(HP <= 0 || GameTimeLeft <= 0){
-		victoryTxt.text = (HP <= 0) ? "Прикинь я проиграл..." : "Время вышло!";
-		closeBtn.isVisible = false;
-		victoryTxt.isVisible = true;
-	}else{
-		victoryTxt.isVisible = false;
-	}
-
-	// пауза: 0 — время стоит, 1 — идёт
-	runtime.timeScale = show ? 0 : 1;
-	if (show && (victory || HP <= 0 || GameTimeLeft <= 0))
+	if (state === "pause")
 	{
-		if (!RoundAudioEnded)
-		{
-			RoundAudioEnded = true;
-			StopSceneSounds();
-			PlayClip(victory ? "success.mp3" : "failure.mp3", 0.5);
-		}
+		AudioCtx?.suspend().catch(() => {});
 	}
-	else if (AudioCtx)
+	else if (!RoundAudioEnded)
 	{
-		if (show) AudioCtx.suspend().catch(() => {});
-		else EnableSound();
+		RoundAudioEnded = true;
+		StopSceneSounds();
+		PlayClip(state === "victory" ? "success.mp3" : "failure.mp3", 0.5);
 	}
 }
 
@@ -269,8 +309,10 @@ function ResetCamera(runtime, car)
 // ===== Каждый кадр =====
 function Tick(runtime)
 {
+	if (CloseRoundDialog) return;
 	UpdateEffects(runtime);    // взрывы и обломки живут, даже если игрока уже нет
 	UpdateEndPopup(runtime);   // окно итогов — когда доиграл взрыв
+	if (CloseRoundDialog) return;
 
 	if (!Player || Player.dead) return;
 
@@ -279,6 +321,7 @@ function Tick(runtime)
 
 	Controls(runtime, Player);
 	TimerToEndThisGame(runtime);
+	if (CloseRoundDialog) return;
 	MoveEnemies(runtime, car);
 	UpdateEnemyWheels(runtime);
 	ApplyPush(runtime);
@@ -350,7 +393,7 @@ function TimerToEndThisGame(runtime)
 	if (label) label.text = "Время: " + min + ":" + String(sec).padStart(2, "0");
 
 	if (GameTimeLeft === 0)
-		ShowPopup(runtime, true);   // меню проигрыша
+		ShowPopup(runtime, "defeat", true);
 }
 
 function UpdateHealthBars(runtime)
@@ -1128,77 +1171,6 @@ let PoolKeep = [];      // охотники этого раунда
 let PoolSurplus = [];   // лишние охотники с макета (удаляются в TrimHunterPool)
 let Effects = [];       // летящие обломки и взрывы (см. блок «JUICE» ниже)
 
-// ===== Меню: сколько охотников в матче =====
-// В редакторе (необязательно, всё работает и без этого: стрелки или цифры 4–8 на клавиатуре):
-//   ТекстКоличестваОхотников — текст, покажет «Охотников: 6»
-//   КнопкаБольшеОхотников    — кнопка «+»
-//   КнопкаМеньшеОхотников    — кнопка «−»
-let HunterCountKeysReady = false;
-const HunterCountKeyState = {};   // клавиша -> была ли нажата в прошлом кадре
-
-function SetupHunterCountMenu(runtime)
-{
-	const more = runtime.objects.КнопкаБольшеОхотников?.getFirstInstance();
-	const less = runtime.objects.КнопкаМеньшеОхотников?.getFirstInstance();
-	more?.addEventListener("click", () => ChangeHunterCount(runtime, 1));
-	less?.addEventListener("click", () => ChangeHunterCount(runtime, -1));
-
-	// клавиатура в меню: подписываемся на кадры один раз
-	if (!HunterCountKeysReady)
-	{
-		HunterCountKeysReady = true;
-		runtime.addEventListener("tick", () => PollHunterCountKeys(runtime));
-	}
-
-	ShowHunterCount(runtime);
-}
-
-// true только в тот кадр, когда клавишу нажали (а не пока её держат)
-function KeyPressedOnce(runtime, code)
-{
-	const down = runtime.keyboard.isKeyDown(code);
-	const wasDown = HunterCountKeyState[code] ?? false;
-	HunterCountKeyState[code] = down;
-	return down && !wasDown;
-}
-
-// стрелки вправо/вверх — больше, влево/вниз — меньше, цифры 4–8 — выбрать сразу
-function PollHunterCountKeys(runtime)
-{
-	if (runtime.layout.name !== MENU_LAYOUT) return;
-
-	const right = KeyPressedOnce(runtime, "ArrowRight");
-	const up    = KeyPressedOnce(runtime, "ArrowUp");
-	const left  = KeyPressedOnce(runtime, "ArrowLeft");
-	const down  = KeyPressedOnce(runtime, "ArrowDown");
-	if (right || up)   ChangeHunterCount(runtime, 1);
-	if (left  || down) ChangeHunterCount(runtime, -1);
-
-	for (let n = HunterCountMin; n <= HunterCountMax; n++)
-	{
-		const digit  = KeyPressedOnce(runtime, "Digit" + n);
-		const numpad = KeyPressedOnce(runtime, "Numpad" + n);
-		if (digit || numpad) SetHunterCount(runtime, n);
-	}
-}
-
-function ChangeHunterCount(runtime, delta)
-{
-	SetHunterCount(runtime, HunterCount + delta);
-}
-
-function SetHunterCount(runtime, count)
-{
-	HunterCount = Math.min(Math.max(count, HunterCountMin), HunterCountMax);
-	ShowHunterCount(runtime);
-}
-
-function ShowHunterCount(runtime)
-{
-	const label = runtime.objects.ТекстКоличестваОхотников?.getFirstInstance();
-	if (label) label.text = "Охотников: " + HunterCount;
-}
-
 // ===== Старт раунда: набираем стаю =====
 // Вызывается в StartGame ДО цикла, который выставляет охотникам hp (чтобы новые тоже его получили,
 // а потом пушки, колёса и полоски создались на всех).
@@ -1715,7 +1687,7 @@ function UpdateEndPopup(runtime)
 	if (EndPopupTimer > 0) return;
 
 	EndPopupTimer = -1;
-	ShowPopup(runtime, true, EndPopupVictory);
+	ShowPopup(runtime, EndPopupVictory ? "victory" : "defeat");
 }
 
 // Монстры, которые ещё в бою (взорванный Монстр — не цель и не ловит лучи)

@@ -2805,14 +2805,14 @@
 					"type": "КнопкаОкна",
 					"properties": {
 						"type": "button",
-						"text": "-",
-						"tooltip": "",
+						"text": "Ⅱ ПАУЗА",
+						"tooltip": "Пауза (Esc)",
 						"initially-visible": true,
 						"enabled": true,
 						"auto-font-size": true,
 						"checked": false,
 						"id": "",
-						"class": ""
+						"class": "arena-pause-button"
 					},
 					"uid": 14,
 					"sid": 535279578221783,
@@ -2822,10 +2822,10 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 41,
-						"y": 34,
-						"width": 54,
-						"height": 44,
+						"x": 36,
+						"y": 28,
+						"width": 104,
+						"height": 48,
 						"originX": 0,
 						"originY": 0,
 						"color": [

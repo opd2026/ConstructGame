@@ -1,0 +1,526 @@
+const Headlines = [
+	"ARENA 07 CLOSED AFTER BLACK FOG", "TRACKSIDE DRONES REPORT SIGNAL LOSS",
+	"CHROME DISTRICT IMPOSES NIGHT CURFEW", "HUNTER CONVOY ENTERS SECTOR 09",
+	"UNLICENSED BROADCAST OVERRIDES CITY FEED", "SYNTH FUEL RATIONING BEGINS AT DAWN",
+	"TRACK WALLS RECONFIGURED FOR NEXT ROUND", "REPAIR CREWS RECALLED TO THE PIT",
+	"ORBITAL RELAY DROPS BELOW THE HORIZON", "SURVIVOR SIGNAL DETECTED IN SECTOR 03",
+	"BLACK MARKET SHIELDS RECALLED", "NEON GRID RUNNING ON RESERVE POWER",
+	"VIEWERS TUNE IN FROM THE DEAD ZONE", "PIT GATES SEALED UNTIL THE FINAL LAP",
+	"CONTRABAND TIRES SEIZED AT CHECKPOINT 12", "MONSTER CLASS CLEARED FOR TONIGHT",
+	"CHARGE SURGE REPORTED UNDER THE TRACK", "CITY FEED DENIES ARENA POWER CUT",
+	"DRONE MARSHALS LOSE SIGHT OF LEAD CAR", "BETTING TERMINALS LOCK BEFORE START",
+	"UNREGISTERED ENGINE HEARD IN THE TUNNEL", "BROADCAST TOWER SWITCHES TO BACKUP",
+	"MEDICAL DRONES ON STANDBY AT GATE 04", "SPARE PARTS DROP EXPECTED AFTER MIDNIGHT",
+	"TRACK SENSORS FLAG A SECOND HEAT SIGNATURE", "FLOODLIGHTS FAIL IN THE EAST STAND",
+	"FREIGHT LINE DIVERTED AROUND THE ARENA", "PIT RADIO PICKS UP A GHOST SIGNAL",
+	"ARENA COMMISSION ERASES LAST ROUND", "SIGNAL PIRATES CLAIM THE UPLINK",
+	"COOLANT SHORTAGE HITS LOWER DISTRICTS", "HUNTER TEAMS RUN SILENT BEFORE ENTRY",
+	"RELAY CREW REQUESTS A NEW FREQUENCY", "THERMAL CAMERAS SWITCH TO NIGHT MODE",
+	"EMERGENCY TRANSMITTER FOUND UNDER GRANDSTAND", "CHANNEL ZERO HOLDS THE FREQUENCY",
+];
+
+const Styles = `
+:host { position:fixed; inset:0; z-index:1000; display:block; color:#f4f7f8; user-select:none;
+	background:#030407; font: 500 .76rem/1.4 Consolas, "Courier New", monospace;
+	--cyan:#4fe8ee; --pink:#ff4d9b; --red:#ff626e; --dim:#a1aeb7; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+.screen { position:relative; min-height:100%; height:100%; isolation:isolate;
+	display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr auto; overflow:auto; }
+.backdrop,.scan,.noise { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.backdrop { z-index:-4; background:#000; }
+.backdrop video { width:100%; height:100%; object-fit:cover; opacity:.38; }
+.scan { z-index:-3; background:radial-gradient(ellipse at 50% 45%,#1d294427,transparent 69%),
+	repeating-linear-gradient(0deg,#ffffff07 0 1px,transparent 1px 4px); }
+.noise { z-index:-2; opacity:0; image-rendering:pixelated; }
+.frame { position:absolute; inset:2.8rem 1.4rem 2.4rem; border:1px solid #2ecdd124;
+	z-index:-1; pointer-events:none; }
+.frame::before,.frame::after { content:""; position:absolute; width:1rem; height:1rem;
+	border:1px solid #42cbd381; }
+.frame::before { inset:-1px auto auto -1px; border-width:1px 0 0 1px; }
+.frame::after { inset:auto -1px -1px auto; border-width:0 1px 1px 0; }
+header { display:flex; align-items:center; gap:1rem; min-height:2.1rem;
+	border-bottom:1px solid #25bcc783; background:#080c11; white-space:nowrap; }
+.live { padding-inline:1.25rem; border-right:1px solid #2a555c; }
+.live::before { content:""; display:inline-block; width:.4rem; height:.4rem; margin-right:.65rem;
+	border-radius:50%; background:#ff435b; box-shadow:0 0 .55rem #ff435b; }
+.standby .live::before { background:#6d7781; box-shadow:none; }
+.ticker { flex:1; min-width:0; overflow:hidden; color:#dce1e6; }
+.track { display:flex; width:max-content; }
+.track span { padding-inline-end:.55rem; }
+button { font:inherit; cursor:pointer; border:1px solid #4a636f; background:#080e15; color:inherit; }
+button:focus-visible,input:focus-visible { outline:2px solid white; outline-offset:4px; }
+main { position:relative; text-align:center; display:grid; align-content:center; justify-items:center;
+	gap:clamp(1rem,5vh,3.6rem); padding:clamp(1.8rem,6vh,4rem) 1.4rem; }
+.antenna,.tracking { position:absolute; top:.65rem; color:var(--dim); }
+.antenna { left:2.35rem; }
+.tracking { right:2.35rem; color:var(--cyan); }
+.kicker,.tagline { letter-spacing:.25em; }
+.kicker { color:var(--cyan); margin:0; }
+h1 { position:relative; width:min(61vw,62rem); margin:.65rem auto 1rem; }
+h1::after { content:""; position:absolute; width:13%; left:19%; bottom:0;
+	border-bottom:1px solid var(--pink); box-shadow:0 0 .4rem var(--pink); }
+h1 canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
+.logo-echo { position:absolute; inset:0; opacity:0; pointer-events:none;
+	clip-path:polygon(0 41%,100% 41%,100% 59%,0 59%); background:#080b11; }
+.tagline { margin:0; color:#d2dae0; }
+.panel { display:grid; gap:.85rem; width:min(100%,20rem); }
+.legend { margin:0 0 .18rem; color:var(--dim); }
+.action { --accent:var(--cyan); padding:0; border:0; background:none; text-align:initial; }
+.action:nth-of-type(2) { --accent:var(--pink); }
+.action:nth-of-type(3) { --accent:var(--red); }
+.face { min-height:3.35rem; padding:.65rem .85rem; display:grid;
+	grid-template-columns:2.2rem 1fr 2.2rem; align-items:center; text-align:center;
+	border:1px solid var(--accent); border-radius:2px; background:#090b12dd;
+	box-shadow:inset 0 0 1rem color-mix(in srgb,var(--accent) 10%,transparent);
+	font-size:clamp(.88rem,3vw,1.36rem); font-weight:900; letter-spacing:.075em; }
+.face small { color:var(--accent); font-size:.63rem; }
+.action:hover .face,.action:focus .face {
+	background:color-mix(in srgb,var(--accent) 15%,#070a11);
+	box-shadow:0 0 .8rem color-mix(in srgb,var(--accent) 36%,transparent); }
+[data-panel="options"] { width:min(100%,24rem); }
+[data-panel="options"] .action { --accent:var(--pink); }
+[data-panel="options"] .legend { color:var(--pink); letter-spacing:.16em; }
+.range-field { --range-accent:var(--cyan); display:grid; grid-template-columns:1fr auto;
+	align-items:center; gap:.25rem .8rem; padding:.8rem 1rem .45rem; text-align:left;
+	border:1px solid #38515c; background:#090b12dd; }
+.range-field label { font-size:1rem; font-weight:600; }
+[data-panel="options"] .range-field { --range-accent:var(--pink); }
+.range-value { min-inline-size:4ch; color:var(--range-accent); font-size:1.2rem;
+	text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
+.range-input { --track-size:.375rem; --track-color:#526671; --fill-direction:to right;
+	grid-column:1/-1; appearance:none; inline-size:100%; block-size:2.75rem;
+	margin:0; padding:0; border:0; background:transparent; cursor:pointer; }
+.range-input:dir(rtl) { --fill-direction:to left; }
+.range-input::-webkit-slider-runnable-track { block-size:var(--track-size);
+	background:linear-gradient(var(--fill-direction),var(--range-accent) var(--range-fill),var(--track-color) var(--range-fill)); }
+.range-input::-moz-range-track { block-size:var(--track-size); background:var(--track-color); }
+.range-input::-moz-range-progress { block-size:var(--track-size); background:var(--range-accent); }
+.range-input::-webkit-slider-thumb { appearance:none; inline-size:.9rem; block-size:1.25rem;
+	margin-block-start:calc((var(--track-size) - 1.25rem) / 2);
+	border:2px solid var(--range-accent); border-radius:0; background:#f4f7f8; }
+.range-input::-moz-range-thumb { box-sizing:border-box; inline-size:.9rem; block-size:1.25rem;
+	border:2px solid var(--range-accent); border-radius:0; background:#f4f7f8; }
+@media (forced-colors:active) {
+	.range-input { appearance:auto; }
+}
+.hint { margin:0; color:var(--dim); letter-spacing:.07em; }
+footer { display:grid; gap:clamp(.45rem,5.5vh,3rem); padding:0 2.35rem .6rem; }
+.telemetry { display:flex; justify-content:space-between; gap:.8rem; color:var(--dim); }
+.telemetry b { display:block; color:var(--cyan); font-weight:normal; }
+.telemetry span:last-child { text-align:right; }
+.telemetry span:last-child b { color:var(--pink); }
+.wave { display:flex; justify-content:space-between; align-items:center; gap:2px; height:1rem;
+	margin-inline:-2.35rem; overflow:hidden; }
+.wave i { width:2px; flex-shrink:0; height:var(--height); background:var(--cyan); opacity:.6; }
+.wave i:nth-child(5n),.wave i:nth-child(7n) { background:var(--pink); }
+.interference .noise { opacity:.12; }
+.interference .logo-echo { opacity:.95; transform:translateX(clamp(3px,.35vw,7px)); }
+.interference .tagline { transform:translateX(-2px); text-shadow:2px 0 var(--cyan); }
+.interference .face { transform:translateX(2px) rotate(-.25deg); }
+@media(max-width:35rem) {
+	main { padding-inline:1rem; }
+	.antenna,.tracking,.frame { display:none; }
+	h1 { width:min(90vw,32rem); }
+	.kicker,.tagline { letter-spacing:.12em; }
+	header { gap:.5rem; }
+	.live { padding-inline:.5rem; }
+	footer { padding-inline:1rem; }
+	.wave { margin-inline:-1rem; }
+}
+`;
+
+const RoundDialogStyles = `
+:host { display:contents; }
+.round-dialog { --round-accent:var(--cyan); inline-size:min(30rem,calc(100% - 2rem));
+	max-block-size:calc(100% - 2rem); padding:clamp(1.2rem,5vw,2.4rem);
+	color:inherit; text-align:center; border:1px solid var(--round-accent);
+	background:repeating-linear-gradient(0deg,#ffffff08 0 1px,transparent 1px 4px),#090d15;
+	box-shadow:0 0 2rem color-mix(in srgb,var(--round-accent) 20%,transparent); }
+.round-dialog::backdrop { background:#020407c9; }
+.round-dialog[data-state="victory"] { --round-accent:var(--pink); }
+.round-dialog[data-state="defeat"] { --round-accent:var(--red); }
+.round-dialog .kicker { color:var(--round-accent); font-size:.75rem; }
+.round-dialog h2 { margin:.4rem 0; font-size:clamp(1.65rem,7vw,2.8rem);
+	line-height:1.05; text-shadow:-2px 0 color-mix(in srgb,var(--round-accent) 55%,transparent); }
+.round-dialog p { color:var(--dim); }
+.round-actions { display:grid; gap:.75rem; margin:1.5rem auto 0; max-inline-size:20rem; }
+.round-actions .action { --accent:var(--round-accent); }
+.round-actions .action[data-action="menu"]:not(:only-child) { --accent:var(--pink); }
+`;
+
+const RoundDialogText = {
+	pause: ["ЭФИР ПРИОСТАНОВЛЕН", "ПАУЗА", "Раунд продолжится с текущего момента."],
+	victory: ["РЕЗУЛЬТАТ РАУНДА", "ПОБЕДА", "Раунд завершён."],
+	defeat: ["РЕЗУЛЬТАТ РАУНДА", "ПОРАЖЕНИЕ", "Раунд завершён."],
+};
+
+export function MountChannelTransition(switchLayout) {
+	const host = document.createElement("div");
+	const root = host.attachShadow({ mode: "open" });
+	root.innerHTML = `
+		<style>
+			:host { display:contents; }
+			dialog { position:fixed; inset:0; margin:0; padding:0; border:0;
+				width:100%; height:100%; max-width:none; max-height:none; overflow:hidden;
+				background:#404348; }
+			canvas { display:block; width:100%; height:100%; image-rendering:pixelated; }
+			dialog::after { content:""; position:absolute; inset:0; pointer-events:none;
+				background:radial-gradient(ellipse at center,transparent 30%,#02030750),
+					repeating-linear-gradient(0deg,#02030735 0 1px,transparent 1px 4px); }
+		</style>
+		<dialog aria-label="Переключение канала">
+			<canvas width="240" height="135" aria-hidden="true"></canvas>
+		</dialog>`;
+	const dialog = root.querySelector("dialog");
+	const noise = root.querySelector("canvas");
+	const preference = matchMedia("(prefers-reduced-motion: reduce)");
+	dialog.addEventListener("cancel", event => event.preventDefault());
+	dialog.addEventListener("keydown", event => event.stopPropagation());
+
+	DrawNoise(noise);
+	document.body.append(host);
+	dialog.showModal();
+
+	let noiseTimer;
+	function SyncMotion() {
+		clearInterval(noiseTimer);
+		if (!preference.matches) noiseTimer = setInterval(() => DrawNoise(noise), 80);
+	}
+	SyncMotion();
+	preference.addEventListener("change", SyncMotion);
+	const switchTimer = setTimeout(switchLayout, 1400);
+
+	return () => {
+		clearTimeout(switchTimer);
+		clearInterval(noiseTimer);
+		preference.removeEventListener("change", SyncMotion);
+		dialog.close();
+		host.remove();
+	};
+}
+
+export function MountRoundDialog({ state, timedOut = false, onResume, onMenu }) {
+	const host = document.createElement("div");
+	const root = host.attachShadow({ mode: "open" });
+	const [caption, title, message] = RoundDialogText[state];
+	const canResume = state === "pause";
+	root.innerHTML = `
+		<style>${Styles}${RoundDialogStyles}</style>
+		<dialog class="round-dialog" data-state="${state}" aria-labelledby="round-title" aria-describedby="round-message">
+			<div class="kicker">${caption}</div>
+			<h2 id="round-title">${title}</h2>
+			<p id="round-message">${timedOut ? "Время раунда вышло." : message}</p>
+			<div class="round-actions">
+				${canResume ? Action("resume", "ПРОДОЛЖИТЬ", "", "››") : ""}
+				${Action("menu", "В ГЛАВНОЕ МЕНЮ", "", "‹")}
+			</div>
+		</dialog>`;
+	const dialog = root.querySelector("dialog");
+	const buttons = [...dialog.querySelectorAll("button")];
+	buttons[0].autofocus = true;
+	dialog.addEventListener("cancel", event => {
+		event.preventDefault();
+		if (canResume) onResume();
+	});
+	dialog.addEventListener("click", event => {
+		const action = event.target.closest("button")?.dataset.action;
+		if (action === "resume") onResume();
+		if (action === "menu") onMenu();
+	});
+	dialog.addEventListener("keydown", event => {
+		if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+		event.preventDefault();
+		const index = buttons.indexOf(root.activeElement);
+		const step = event.key === "ArrowDown" ? 1 : -1;
+		buttons[(index + step + buttons.length) % buttons.length].focus();
+	});
+	document.body.append(host);
+	dialog.showModal();
+	return () => {
+		dialog.close();
+		host.remove();
+	};
+}
+
+export function MountMainMenu({ count, minCount, maxCount, volume, onCount, onVolume, onPlay, onInteract, onStandby, footage }) {
+	const host = document.createElement("div");
+	const root = host.attachShadow({ mode: "open" });
+	root.innerHTML = `
+		<style>${Styles}</style>
+		<div class="screen">
+			<div class="backdrop" aria-hidden="true"></div>
+			<div class="scan" aria-hidden="true"></div>
+			<canvas class="noise" width="240" height="135" aria-hidden="true"></canvas>
+			<div class="frame" aria-hidden="true"></div>
+			<header>
+				<span class="live">CH-00 LIVE</span>
+				<div class="ticker" aria-label="Новости арены"><div class="track"></div></div>
+			</header>
+			<main>
+				<span class="antenna" aria-hidden="true">[ ANTENNA 00 ]</span>
+				<span class="tracking" aria-hidden="true">VHS-TRACKING</span>
+				<div>
+					<p class="kicker">PIRATE FREQUENCY // VEHICULAR COMBAT NETWORK</p>
+					<h1 aria-label="CHANNEL ZERO"><canvas aria-hidden="true"></canvas><canvas class="logo-echo" aria-hidden="true"></canvas></h1>
+					<p class="tagline">NO RULES. NO RE-RUNS. JUST SURVIVE.</p>
+				</div>
+				<div class="panel" data-panel="home">
+					<p class="legend">SELECT TRANSMISSION</p>
+					${Action("start", "START", "01", "››", "Начать")}
+					${Action("options", "OPTIONS", "02", "+", "Настройки")}
+					${Action("exit", "EXIT", "03", "×", "Выход")}
+				</div>
+				<div class="panel" data-panel="roles" hidden>
+					<p class="legend">ВЫБЕРИТЕ РОЛЬ</p>
+					${Action("monster", "МОНСТР", "", "›")}
+					${Action("hunter", "ОХОТНИК", "", "›")}
+					${Range("hunter-count", "Охотников", minCount, maxCount)}
+					${Action("back", "НАЗАД", "", "‹")}
+				</div>
+				<div class="panel" data-panel="options" hidden>
+					<h2 class="legend">НАСТРОЙКИ</h2>
+					${Range("menu-volume", "Общая громкость", 0, 100)}
+					${Action("back", "НАЗАД", "", "‹")}
+				</div>
+				<div class="panel" data-panel="exit" hidden>
+					<p class="legend">SIGNAL LOST · ЭФИР ОСТАНОВЛЕН</p>
+					${Action("back", "ВЕРНУТЬСЯ В ЭФИР", "", "›")}
+				</div>
+				<p class="hint">[ ↑ ↓ ] ВЫБОР &nbsp; [ ENTER ] ПОДТВЕРДИТЬ</p>
+			</main>
+			<footer aria-hidden="true">
+				<div class="telemetry">
+					<span><b>ARENA_07</b>BLACK FOG // STANDBY</span>
+					<span><b>CH-00 // LIVE</b>UNLICENSED BROADCAST</span>
+				</div>
+				<div class="wave"></div>
+			</footer>
+		</div>`;
+	const find = selector => root.querySelector(selector);
+	const screen = find(".screen");
+	const track = find(".track");
+	const preference = matchMedia("(prefers-reduced-motion: reduce)");
+	let video;
+	let activePanel = "home";
+	let offset = 0;
+	let previousTime = null;
+	let interferenceAt = 0;
+	let frame = 0;
+	let queue = [];
+	let lastHeadline;
+
+	for (let index = 0; index < 700; index++) {
+		const bar = document.createElement("i");
+		const envelope = Math.abs(Math.sin(index * .075) * Math.cos(index * .024));
+		bar.style.setProperty("--height", `${2 + envelope * Math.random() * 14}px`);
+		find(".wave").append(bar);
+	}
+	for (const logo of root.querySelectorAll("h1 canvas")) DrawLogo(logo);
+	DrawNoise(find(".noise"));
+
+	function FillTicker() {
+		const width = find(".ticker").clientWidth;
+		while (width && track.scrollWidth - offset < width + 600) {
+			if (!queue.length) {
+				queue = [...Headlines];
+				for (let index = queue.length - 1; index > 0; index--) {
+					const swap = Math.floor(Math.random() * (index + 1));
+					[queue[index], queue[swap]] = [queue[swap], queue[index]];
+				}
+				if (queue.at(-1) === lastHeadline) queue.unshift(queue.pop());
+			}
+			lastHeadline = queue.pop();
+			const item = document.createElement("span");
+			item.textContent = `${lastHeadline} •`;
+			track.append(item);
+		}
+	}
+
+	function Animate(time) {
+		if (!interferenceAt) interferenceAt = time + 3500 + Math.random() * 4000;
+		if (previousTime !== null) offset += Math.min(time - previousTime, 50) * .066;
+		previousTime = time;
+		while (track.firstElementChild && offset >= track.firstElementChild.offsetWidth) {
+			offset -= track.firstElementChild.offsetWidth;
+			track.firstElementChild.remove();
+		}
+		FillTicker();
+		track.style.transform = `translateX(${-offset}px)`;
+		screen.classList.toggle("interference", time >= interferenceAt && time < interferenceAt + 155);
+		if (time >= interferenceAt + 155) interferenceAt = time + 3500 + Math.random() * 6000;
+		frame = requestAnimationFrame(Animate);
+	}
+
+	function SyncMotion() {
+		const running = !preference.matches && activePanel !== "exit";
+		cancelAnimationFrame(frame);
+		frame = 0;
+		previousTime = null;
+		interferenceAt = 0;
+		screen.classList.remove("interference");
+		if (running) {
+			frame = requestAnimationFrame(Animate);
+			video?.play().catch(() => {});
+		} else {
+			video?.pause();
+		}
+	}
+
+	function ShowPanel(name, focusAction) {
+		if ((activePanel === "exit") !== (name === "exit")) onStandby(name === "exit");
+		activePanel = name;
+		screen.classList.toggle("standby", name === "exit");
+		find(".live").textContent = name === "exit" ? "CH-00 OFFLINE" : "CH-00 LIVE";
+		for (const panel of root.querySelectorAll(".panel")) panel.hidden = panel.dataset.panel !== name;
+		const panel = find(`[data-panel="${name}"]`);
+		const firstControl = panel.querySelector("button, input");
+		(panel.querySelector(`[data-action="${focusAction}"]`) ?? firstControl).focus();
+		find(".hint").textContent = name === "options"
+			? "[ ← → ] ГРОМКОСТЬ   [ ESC ] НАЗАД"
+			: "[ ↑ ↓ ] ВЫБОР   [ ENTER ] ПОДТВЕРДИТЬ";
+		SyncMotion();
+	}
+
+	BindRange(find("#hunter-count"), count, onCount);
+	BindRange(find("#menu-volume"), volume, onVolume, "%");
+	let previousAction = "start";
+	let joining = false;
+	root.addEventListener("click", event => {
+		const button = event.target.closest("button");
+		if (!button) return;
+		onInteract();
+		const action = button.dataset.action;
+		if (action === "back") ShowPanel("home", previousAction);
+		if (action === "start" || action === "options" || action === "exit") {
+			previousAction = action;
+			ShowPanel(action === "start" ? "roles" : action);
+		}
+		if (!joining && (action === "monster" || action === "hunter")) {
+			joining = true;
+			onPlay(action);
+		}
+	});
+	function OnMenuKeydown(event) {
+		if (event.key === "Escape" && activePanel !== "home") {
+			event.preventDefault();
+			ShowPanel("home", previousAction);
+		}
+		if (root.activeElement?.matches("input") || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+		const buttons = [...find(`[data-panel="${activePanel}"]`).querySelectorAll("button")];
+		const index = buttons.indexOf(root.activeElement);
+		event.preventDefault();
+		const step = event.key === "ArrowDown" ? 1 : -1;
+		const next = index < 0
+			? (step > 0 ? buttons[0] : buttons.at(-1))
+			: buttons[(index + step + buttons.length) % buttons.length];
+		next.focus();
+	}
+
+	document.body.append(host);
+	FillTicker();
+	const resize = new ResizeObserver(FillTicker);
+	resize.observe(find(".ticker"));
+	document.addEventListener("keydown", OnMenuKeydown);
+	preference.addEventListener("change", SyncMotion);
+	ShowPanel("home", "start");
+	footage?.then(url => {
+		if (!host.isConnected) return;
+		video = CreateFootage(find(".backdrop"), url);
+		SyncMotion();
+	}).catch(error => console.warn("Menu footage unavailable", error));
+
+	return () => {
+		cancelAnimationFrame(frame);
+		document.removeEventListener("keydown", OnMenuKeydown);
+		preference.removeEventListener("change", SyncMotion);
+		resize.disconnect();
+		video?.pause();
+		host.remove();
+	};
+}
+
+function Range(id, label, min, max) {
+	return `<div class="range-field">
+		<label for="${id}">${label}</label>
+		<output class="range-value" for="${id}" aria-hidden="true"></output>
+		<input class="range-input" id="${id}" type="range" min="${min}" max="${max}" step="1">
+	</div>`;
+}
+
+function BindRange(input, value, update, unit = "") {
+	const output = input.parentElement.querySelector("output");
+	const min = Number(input.min);
+	const max = Number(input.max);
+
+	function RenderValue() {
+		const displayValue = input.value + unit;
+		const progress = (input.valueAsNumber - min) / (max - min);
+		output.value = displayValue;
+		input.style.setProperty("--range-fill", `${progress * 100}%`);
+		if (unit) input.setAttribute("aria-valuetext", displayValue);
+	}
+
+	input.value = String(value);
+	RenderValue();
+	input.addEventListener("input", () => {
+		RenderValue();
+		update(input.valueAsNumber);
+	});
+}
+
+function Action(action, text, number, arrow, label = text) {
+	return `<button class="action" type="button" data-action="${action}" aria-label="${label}">
+		<span class="face"><small aria-hidden="true">${number}</small>${text}<small aria-hidden="true">${arrow}</small></span>
+	</button>`;
+}
+
+function DrawLogo(canvas) {
+	const glyphs = {
+		C: [14, 17, 16, 16, 16, 17, 14],
+		H: [17, 17, 17, 31, 17, 17, 17],
+		A: [14, 17, 17, 31, 17, 17, 17],
+		N: [17, 25, 25, 21, 19, 19, 17],
+		E: [31, 16, 16, 30, 16, 16, 31],
+		L: [16, 16, 16, 16, 16, 16, 31],
+		Z: [31, 1, 2, 4, 8, 16, 31],
+		R: [30, 17, 17, 30, 20, 18, 17],
+		O: [14, 17, 17, 17, 17, 17, 14],
+	};
+	const title = "CHANNEL ZERO";
+	canvas.width = (title.length * 8 - 2) * 4;
+	canvas.height = 40;
+	const context = canvas.getContext("2d");
+	for (const [color, offset] of [["#00dce9", 0], ["#ff3188", 2], ["#f9fdff", 1]]) {
+		context.fillStyle = color;
+		for (const [index, character] of [...title].entries()) {
+			glyphs[character]?.forEach((row, y) => {
+				for (let x = 0; x < 5; x++) {
+					if (row & (16 >> x)) context.fillRect((index * 8 + x) * 4 + offset, (y + 1) * 4, 8, 8);
+				}
+			});
+		}
+	}
+}
+function DrawNoise(canvas) {
+	const context = canvas.getContext("2d");
+	const pixels = context.createImageData(canvas.width, canvas.height);
+	for (let index = 0; index < pixels.data.length; index += 4) {
+		const value = Math.random() * 255;
+		pixels.data[index] = value;
+		pixels.data[index + 1] = value;
+		pixels.data[index + 2] = value;
+		pixels.data[index + 3] = 255;
+	}
+	context.putImageData(pixels, 0, 0);
+}
+
+function CreateFootage(container, url) {
+	const video = document.createElement("video");
+	video.muted = true;
+	video.playsInline = true;
+	video.loop = true;
+	video.src = url;
+	container.append(video);
+	return video;
+}

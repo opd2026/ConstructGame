@@ -159,6 +159,14 @@
 		"script": {
 			"items": [
 				{
+					"name": "main-menu.js",
+					"type": "application/javascript",
+					"sid": 365810492307514,
+					"script-info": {
+						"purpose": "none"
+					}
+				},
+				{
 					"name": "основной.js",
 					"type": "application/javascript",
 					"sid": 340309789893241,
