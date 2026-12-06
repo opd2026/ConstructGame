@@ -169,6 +169,10 @@ const ArenaHudStyles = `
 	font-weight:700; font-variant-numeric:tabular-nums; }
 .hud-hunters { grid-column:1/-1; color:var(--dim); }
 .hud-hunters b { color:#f4f7f8; }
+.hud-ammo { grid-column:1/-1; display:flex; align-items:baseline; justify-content:space-between;
+	gap:.4rem; padding-top:.25rem; border-top:1px solid #4fe8ee33; }
+.hud-ammo b { color:var(--cyan); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hud-ammo[data-empty] b { color:#ffc45b; }
 .hud-pause { min-height:2rem; padding:.25rem .55rem; pointer-events:auto;
 	border-color:var(--cyan); color:#f4f7f8; background:#0c1a24; }
 .hud-pause:hover,.hud-pause:focus-visible { background:#102b34; box-shadow:0 0 .65rem #4fe8ee55; }
@@ -210,6 +214,7 @@ export function MountArenaHud(onPause) {
 				<div><p class="hud-label">РАУНД</p><time class="hud-time"></time></div>
 				<button type="button" class="hud-pause" title="Пауза (Esc)">Ⅱ ПАУЗА</button>
 				<div class="hud-hunters">Охотники <b></b></div>
+				<div class="hud-ammo" hidden><span class="hud-label">БОЕЗАПАС</span><b></b></div>
 			</div>
 			<div class="hud-panel hud-event">
 				<p class="hud-event-current" hidden></p>
@@ -224,6 +229,8 @@ export function MountArenaHud(onPause) {
 	const find = selector => root.querySelector(selector);
 	const clock = find(".hud-time");
 	const hunterCount = find(".hud-hunters b");
+	const ammoRow = find(".hud-ammo");
+	const ammoCount = find(".hud-ammo b");
 	const event = find(".hud-event");
 	const activeEvent = find(".hud-event-current");
 	const countdown = find(".hud-event-countdown");
@@ -239,11 +246,14 @@ export function MountArenaHud(onPause) {
 	}
 
 	return {
-		update({ timeLeft, hunters, hunterTotal, currentEvent, nextEvent, eventTimeLeft, warning, boostCharge, recovering }) {
+		update({ timeLeft, hunters, hunterTotal, currentEvent, nextEvent, eventTimeLeft, warning, boostCharge, recovering, ammo, ammoCapacity }) {
 			const minutes = String(Math.floor(timeLeft / 60)).padStart(2, "0");
 			const seconds = String(timeLeft % 60).padStart(2, "0");
 			SetText(clock, `${minutes}:${seconds}`);
 			SetText(hunterCount, hunters + " / " + hunterTotal);
+			ammoRow.hidden = ammo === null;
+			ammoRow.toggleAttribute("data-empty", ammo === 0);
+			if (ammo !== null) SetText(ammoCount, ammo + " / " + ammoCapacity);
 			event.hidden = !currentEvent && !nextEvent;
 			activeEvent.hidden = !currentEvent;
 			SetText(activeEvent, currentEvent);
