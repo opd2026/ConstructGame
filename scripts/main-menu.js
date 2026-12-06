@@ -155,6 +155,108 @@ const RoundDialogText = {
 	defeat: ["РЕЗУЛЬТАТ РАУНДА", "ПОРАЖЕНИЕ", "Раунд завершён."],
 };
 
+const ArenaHudStyles = `
+:host { z-index:10; pointer-events:none; margin:auto; background:transparent;
+	width:min(100vw,177.778dvh); height:min(100dvh,56.25vw);
+	--hud-inset:clamp(.4rem,2vmin,1.25rem); }
+.arena-hud { position:absolute; inset:0; }
+.hud-panel { background:#090e17ed; border:1px solid #4fe8ee66; border-radius:2px;
+	box-shadow:inset 0 0 1rem #4fe8ee0d; }
+.hud-round { position:absolute; inset:var(--hud-inset) auto auto var(--hud-inset); display:grid;
+	grid-template-columns:auto auto; gap:.25rem .8rem; align-items:center; padding:.5rem .65rem; }
+.hud-label { color:var(--dim); margin:0; font-size:.75rem; letter-spacing:.08em; }
+.hud-time { display:block; color:var(--cyan); font-size:clamp(.9rem,2.6vmin,1.55rem);
+	font-weight:700; font-variant-numeric:tabular-nums; }
+.hud-hunters { grid-column:1/-1; color:var(--dim); }
+.hud-hunters b { color:#f4f7f8; }
+.hud-pause { min-height:2rem; padding:.25rem .55rem; pointer-events:auto;
+	border-color:var(--cyan); color:#f4f7f8; background:#0c1a24; }
+.hud-pause:hover,.hud-pause:focus-visible { background:#102b34; box-shadow:0 0 .65rem #4fe8ee55; }
+.hud-pause:active { background:var(--cyan); color:#090e17; }
+.hud-event { position:absolute; top:var(--hud-inset); left:50%; transform:translateX(-50%);
+	width:min(32%,21rem); padding:.45rem .75rem; text-align:center; }
+.hud-event p { margin:.12rem 0; }
+.hud-event[data-warning] { border-color:#ffc45b; }
+.hud-event[data-warning] .hud-label { color:#ffc45b; }
+.hud-event-current { color:var(--cyan); font-weight:700; }
+.hud-boost { position:absolute; inset:auto auto var(--hud-inset) 50%; width:min(48%,18rem);
+	transform:translateX(-50%); padding:.4rem .65rem .5rem; }
+.hud-boost-row { display:flex; justify-content:space-between; gap:.4rem; }
+.hud-boost progress { appearance:none; display:block; width:100%; height:.42rem; margin-top:.3rem;
+	border:0; border-radius:0; background:#263745; accent-color:var(--cyan); }
+.hud-boost progress::-webkit-progress-bar { background:#263745; }
+.hud-boost progress::-webkit-progress-value { background:var(--cyan); }
+.hud-boost progress::-moz-progress-bar { background:var(--cyan); }
+.hud-boost[data-recovering] { --cyan:#ffc45b; }
+.hud-boost-track { position:relative; }
+.hud-boost-track::after { content:""; position:absolute; inset:0; pointer-events:none;
+	background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 2px),#090e17 calc(20% - 2px) 20%); }
+@media (max-width:40rem) {
+	.hud-event { left:auto; right:var(--hud-inset); transform:none; width:min(47%,17rem); }
+	.hud-round,.hud-event { padding:.25rem .4rem; }
+	.hud-round { gap:.15rem .45rem; }
+	.hud-pause { min-height:1.65rem; padding:.15rem .35rem; }
+	.hud-label { font-size:.62rem; }
+}
+`;
+
+export function MountArenaHud(onPause) {
+	const host = document.createElement("div");
+	const root = host.attachShadow({ mode: "open" });
+	root.innerHTML = `
+		<style>${Styles}${ArenaHudStyles}</style>
+		<div class="arena-hud" aria-label="Информация о раунде">
+			<div class="hud-panel hud-round">
+				<div><p class="hud-label">РАУНД</p><time class="hud-time"></time></div>
+				<button type="button" class="hud-pause" title="Пауза (Esc)">Ⅱ ПАУЗА</button>
+				<div class="hud-hunters">Охотники <b></b></div>
+			</div>
+			<div class="hud-panel hud-event">
+				<p class="hud-event-current" hidden></p>
+				<p class="hud-label hud-event-countdown"></p>
+				<p class="hud-event-next"></p>
+			</div>
+			<div class="hud-panel hud-boost">
+				<div class="hud-boost-row"><span class="hud-label">ФОРСАЖ</span><span class="hud-boost-status"></span></div>
+				<div class="hud-boost-track"><progress aria-label="Запас форсажа" max="100"></progress></div>
+			</div>
+		</div>`;
+	const find = selector => root.querySelector(selector);
+	const clock = find(".hud-time");
+	const hunterCount = find(".hud-hunters b");
+	const event = find(".hud-event");
+	const activeEvent = find(".hud-event-current");
+	const countdown = find(".hud-event-countdown");
+	const upcoming = find(".hud-event-next");
+	const boost = find(".hud-boost");
+	const boostStatus = find(".hud-boost-status");
+	const boostBar = find("progress");
+	find(".hud-pause").addEventListener("click", onPause);
+	document.body.append(host);
+
+	function SetText(element, value) {
+		if (element.textContent !== value) element.textContent = value;
+	}
+
+	return {
+		update({ timeLeft, hunters, currentEvent, nextEvent, eventTimeLeft, warning, boostCharge, recovering }) {
+			const minutes = String(Math.floor(timeLeft / 60)).padStart(2, "0");
+			const seconds = String(timeLeft % 60).padStart(2, "0");
+			SetText(clock, `${minutes}:${seconds}`);
+			SetText(hunterCount, String(hunters));
+			activeEvent.hidden = !currentEvent;
+			SetText(activeEvent, currentEvent);
+			event.toggleAttribute("data-warning", warning);
+			SetText(countdown, `СБОЙ СИГНАЛА ЧЕРЕЗ ${String(eventTimeLeft).padStart(2, "0")} С`);
+			SetText(upcoming, nextEvent);
+			boost.toggleAttribute("data-recovering", recovering);
+			SetText(boostStatus, recovering ? "Восстановление" : "");
+			if (boostBar.value !== boostCharge) boostBar.value = boostCharge;
+		},
+		remove: () => host.remove(),
+	};
+}
+
 export function MountChannelTransition(switchLayout) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
@@ -243,7 +345,7 @@ export function MountRoundDialog({ state, timedOut = false, onResume, onMenu }) 
 	};
 }
 
-export function MountMainMenu({ count, minCount, maxCount, volume, onCount, onVolume, onPlay, onInteract, onStandby, footage }) {
+export function MountMainMenu({ count, minCount, maxCount, musicVolume, effectsVolume, onCount, onMusicVolume, onEffectsVolume, onPlay, onInteract, onStandby, footage }) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	root.innerHTML = `
@@ -280,7 +382,8 @@ export function MountMainMenu({ count, minCount, maxCount, volume, onCount, onVo
 				</div>
 				<div class="panel" data-panel="options" hidden>
 					<h2 class="legend">НАСТРОЙКИ</h2>
-					${Range("menu-volume", "Общая громкость", 0, 100)}
+					${Range("music-volume", "Музыка", 0, 100)}
+					${Range("effects-volume", "Звуковые эффекты", 0, 100)}
 					${Action("back", "НАЗАД", "", "‹")}
 				</div>
 				<div class="panel" data-panel="exit" hidden>
@@ -377,13 +480,14 @@ export function MountMainMenu({ count, minCount, maxCount, volume, onCount, onVo
 		const firstControl = panel.querySelector("button, input");
 		(panel.querySelector(`[data-action="${focusAction}"]`) ?? firstControl).focus();
 		find(".hint").textContent = name === "options"
-			? "[ ← → ] ГРОМКОСТЬ   [ ESC ] НАЗАД"
+			? "[ TAB ] ВЫБОР   [ ← → ] ГРОМКОСТЬ   [ ESC ] НАЗАД"
 			: "[ ↑ ↓ ] ВЫБОР   [ ENTER ] ПОДТВЕРДИТЬ";
 		SyncMotion();
 	}
 
 	BindRange(find("#hunter-count"), count, onCount);
-	BindRange(find("#menu-volume"), volume, onVolume, "%");
+	BindRange(find("#music-volume"), musicVolume, onMusicVolume, "%");
+	BindRange(find("#effects-volume"), effectsVolume, onEffectsVolume, "%");
 	let previousAction = "start";
 	let joining = false;
 	root.addEventListener("click", event => {

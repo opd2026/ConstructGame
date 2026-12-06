@@ -1,4 +1,4 @@
-import { MountChannelTransition, MountMainMenu, MountRoundDialog } from "./main-menu.js";
+import { MountArenaHud, MountChannelTransition, MountMainMenu, MountRoundDialog } from "./main-menu.js";
 
 // ===== Переменные игры =====
 const HPMax = 3;     // жизни монстра
@@ -18,7 +18,6 @@ const BoostMax = 5;       // запас ускорения, секунд
 const BoostFactor = 2;    // во сколько раз быстрее на Shift
 let BoostLeft = BoostMax; // сколько осталось
 let BoostLocked = false;  // true — запас кончился, ждём полного восстановления
-let BarWidth = 0;         // полная ширина шкалы
 
 let PlayerIsMonster = true;
 
@@ -33,8 +32,8 @@ const RamPush = 1.5;      // сила отталкивания: скорость
 const RamCooldown = 0.5;  // секунд, пока одного и того же охотника нельзя таранить снова
 
 // ===== Полоски здоровья над машинами =====
-const HpBarWidth = 80;    // ширина полоски
-const HpBarHeight = 8;    // высота полоски
+const HpBarWidth = 66;    // ширина полоски
+const HpBarHeight = 7;    // высота полоски
 const HpBarOffset = 60;   // на сколько выше центра машины
 
 // ===== Имена макетов =====
@@ -98,6 +97,8 @@ function StartMenu(runtime)
 {
 	FinishChannelTransition();
 	ClearRoundMenu();
+	ArenaHud?.remove();
+	ArenaHud = undefined;
 	UnmountMenu?.();
 	StartAudioScene(runtime, MenuTheme);
 	runtime.timeScale = 1;
@@ -105,13 +106,11 @@ function StartMenu(runtime)
 		count: HunterCount,
 		minCount: HunterCountMin,
 		maxCount: HunterCountMax,
-		volume: SoundVolume,
+		musicVolume: AudioChannels.music.volume,
+		effectsVolume: AudioChannels.effects.volume,
 		onCount: count => { HunterCount = count; },
-		onVolume: value => {
-			EnableSound();
-			SoundVolume = value;
-			if (MasterGain) MasterGain.gain.value = value / 100;
-		},
+		onMusicVolume: value => SetChannelVolume(AudioChannels.music, value),
+		onEffectsVolume: value => SetChannelVolume(AudioChannels.effects, value),
 		onInteract: EnableSound,
 		onStandby: standby => {
 			if (standby) StopSceneSounds();
@@ -128,7 +127,6 @@ function StartMenu(runtime)
 // ===== Начало игры =====
 function StartGame(runtime)
 {
-	FinishChannelTransition();
 	UnmountMenu?.();
 	UnmountMenu = undefined;
 	StartAudioScene(runtime, PlayerIsMonster ? "monsters_theme.mp3" : "hunters_theme.mp3");
@@ -143,7 +141,6 @@ function StartGame(runtime)
 	ResetDeathFx(runtime);   // сбрасывает взрывы, обломки и отложенное окно итогов
 	BoostLeft = BoostMax;
 	BoostLocked = false;
-	BarWidth = runtime.objects.ШкалаУскорения?.getFirstInstance()?.width ?? 0;
 
 	StartHunterPool(runtime);   // набираем стаю охотников (4–8) и выдаём им жизни
 
@@ -176,8 +173,12 @@ function StartGame(runtime)
 	ResetCamera(runtime, Player);
 
 	SetupPopup(runtime);
+	UpdateHealthBars(runtime);
+	UpdateArenaHud(runtime);
+	FinishChannelTransition();
 }
 
+let ArenaHud;
 let CloseRoundDialog;
 let RemovePauseControls;
 
@@ -193,43 +194,9 @@ function SetupPopup(runtime)
 {
 	ClearRoundMenu();
 
-	for (const name of ["ОкноФон", "ОкноТекст", "КнопкаЗакрыть", "КнопкаМеню", "ПобедныйТекст"])
-		for (const instance of runtime.objects[name]?.instances() ?? [])
-			instance.isVisible = false;
-
-	const pauseButtonStyle = document.createElement("style");
-	pauseButtonStyle.textContent = `
-		.arena-pause-button {
-			--pause-accent: #4fe8ee;
-			box-sizing: border-box;
-			appearance: none;
-			padding: 0;
-			border: 1px solid var(--pause-accent);
-			border-radius: 2px;
-			background: #090e17;
-			color: #f4f7f8;
-			font-weight: 700;
-			white-space: nowrap;
-			cursor: pointer;
-		}
-		.arena-pause-button:hover,
-		.arena-pause-button:focus-visible {
-			background: #102b34;
-			box-shadow: 0 0 .7rem #4fe8ee55;
-		}
-		.arena-pause-button:focus-visible {
-			outline: 2px solid white;
-			outline-offset: 2px;
-		}
-		.arena-pause-button:active {
-			background: var(--pause-accent);
-			color: #090e17;
-		}
-	`;
-	document.head.append(pauseButtonStyle);
-
+	ArenaHud?.remove();
 	const openPause = () => ShowPopup(runtime, "pause");
-	runtime.objects.КнопкаОкна?.getFirstInstance()?.addEventListener("click", openPause);
+	ArenaHud = MountArenaHud(openPause);
 	function OnPauseShortcut(event)
 	{
 		if (event.key !== "Escape" || event.repeat || CloseRoundDialog) return;
@@ -239,7 +206,6 @@ function SetupPopup(runtime)
 	document.addEventListener("keydown", OnPauseShortcut, true);
 	RemovePauseControls = () => {
 		document.removeEventListener("keydown", OnPauseShortcut, true);
-		pauseButtonStyle.remove();
 	};
 }
 
@@ -334,9 +300,8 @@ function Tick(runtime)
 	UpdateCamera(runtime, Player);
 	UpdateEvents(runtime, car);   // ивенты арены: таймер, темнота, стены, огонь
 	UpdatePickups(runtime, car);  // пикапы: появление и подбор
-	UpdateBoostBar(runtime);
 	UpdateHealthBars(runtime);
-	CountEnemys(runtime);
+	UpdateArenaHud(runtime);
 }
 
 // ===== Полоски здоровья =====
@@ -355,22 +320,17 @@ function CreateHealthBars(runtime)
 	{
 		if (!car) continue;
 		const bar = Bar.createInstance(car.layer.name, car.x, car.y);
-		bar.height = HpBarHeight;
+		bar.setAnimation("Animation 1");
+		bar.height = HpBarHeight - 4;
 		bar.owner = car;
 		const monster = car === cars[0];
-		const frame = Bar.createInstance(car.layer.name, car.x, car.y - HpBarOffset);
-		frame.setAnimation(monster ? "Рамка" : "Основа");
-		frame.width = monster ? HpBarWidth : 56;
-		frame.height = frame.width * frame.imageHeight / frame.imageWidth;
-		bar.setAnimation(monster ? "Заполнение" : "Прочность");
+		const frame = Bar.createInstance(car.layer.name, car.x, car.y - (monster ? HpBarOffset : 38));
+		frame.setAnimation("Animation 1");
+		frame.width = monster ? HpBarWidth : 48;
+		frame.height = HpBarHeight;
+		frame.colorRgb = [0.15, 0.24, 0.34];
 		bar.frame = frame;
-		if (monster)
-		{
-			bar.track = Bar.createInstance(car.layer.name, car.x, frame.y);
-			bar.track.setAnimation("Пусто");
-			bar.track.moveAdjacentToInstance(frame, true);
-		}
-		bar.moveAdjacentToInstance(bar.track ?? frame, true);
+		bar.moveAdjacentToInstance(frame, true);
 	}
 
 	sample.destroy();
@@ -385,15 +345,11 @@ function TimerToEndThisGame(runtime)
 	GameTimeLeft -= runtime.dt;
 	if (GameTimeLeft < 0) GameTimeLeft = 0;
 
-	// показываем в виде 4:05
-	const total = Math.ceil(GameTimeLeft);
-	const min = Math.floor(total / 60);
-	const sec = total % 60;
-	const label = runtime.objects.ОбщееВремяИгрыТекст?.getFirstInstance();
-	if (label) label.text = "Время: " + min + ":" + String(sec).padStart(2, "0");
-
 	if (GameTimeLeft === 0)
+	{
+		UpdateArenaHud(runtime);
 		ShowPopup(runtime, "defeat", true);
+	}
 }
 
 function UpdateHealthBars(runtime)
@@ -409,7 +365,6 @@ function UpdateHealthBars(runtime)
 		// машина уничтожена — полоска тоже
 		if (car.dead)
 		{
-			bar.track?.destroy();
 			bar.frame?.destroy();
 			bar.destroy();
 			continue;
@@ -420,18 +375,10 @@ function UpdateHealthBars(runtime)
 		const frame = bar.frame;
 		frame.x = car.x;
 		frame.y = car.y - (monster ? HpBarOffset : 38);
-		const innerWidth = frame.width * (monster ? 0.88 : 1);
+		const innerWidth = frame.width - 4;
 		bar.width = innerWidth * Math.max(0, Math.min(1, part));
-		bar.height = frame.height * (monster ? 0.56 : 1);
 		bar.x = frame.x - innerWidth / 2 + bar.width / 2;
 		bar.y = frame.y;
-		if (bar.track)
-		{
-			bar.track.x = frame.x;
-			bar.track.y = frame.y;
-			bar.track.width = innerWidth;
-			bar.track.height = bar.height;
-		}
 	}
 }
 
@@ -466,14 +413,18 @@ function Ram(runtime, car, enemy, speed)
 	if (enemy.hp <= 0) KillHunter(runtime, enemy);   // взрыв, минус жизнь, респавн (или выбывание)
 }
 
-// ===== Шкала ускорения на HUD =====
-function UpdateBoostBar(runtime)
+function UpdateArenaHud(runtime)
 {
-	const bar = runtime.objects.ШкалаУскорения?.getFirstInstance();
-	if (!bar) return;
-
-	bar.width = BarWidth * BoostLeft / BoostMax;
-	bar.colorRgb = BoostLocked ? [1, 0.3, 0.3] : [1, 1, 1];   // красная — ждём восстановления
+	ArenaHud?.update({
+		timeLeft: Math.ceil(GameTimeLeft),
+		hunters: runtime.objects.enemy.getAllInstances().length,
+		currentEvent: CurrentEvent,
+		nextEvent: NextEvent,
+		eventTimeLeft: Math.ceil(EventTimeLeft),
+		warning: EventTimeLeft <= EventWarning,
+		boostCharge: Math.round(BoostLeft / BoostMax * 100),
+		recovering: BoostLocked,
+	});
 }
 
 // ===== Управление: WASD или стрелки =====
@@ -524,16 +475,6 @@ function Controls(runtime, car)
 
 	bullet.speed = up ? MoveSpeed : down ? -MoveSpeed / 2 : 0;
 	bullet.angleOfMotion = car.angle;
-}
-
-//Подсчёт оставшихся машинок
-function CountEnemys(runtime)
-{
-	const label = runtime.objects.КоличествоМашинок?.getFirstInstance();
-	if (!label) return;
-
-	const counter = runtime.objects.enemy.getAllInstances().length;
-	label.text = "Охотники: " + counter;
 }
 
 // ===== Враги: держатся на безопасном расстоянии =====
@@ -705,7 +646,7 @@ function CheckWin(runtime)
 // ===================== ИВЕНТЫ АРЕНЫ ================
 // ===================================================
 // Каждые 10 секунд на арене начинается новый случайный ивент, а прошлый заканчивается.
-// За 3 секунды до смены на HUD мигает надпись «ИвентТекст» и пищит сигнал.
+// Перед сменой HUD выделяет предупреждение, таймер подаёт короткий сигнал.
 
 const EventInterval = 10;    // каждые столько секунд ивент сменяется
 const EventWarning = 3;      // за сколько секунд до смены предупреждаем
@@ -758,17 +699,7 @@ function UpdateEvents(runtime, car)
 		PlayClip("effect_start.mp3", 0.35);   // длинный сигнал: ивент начался
 	}
 
-	// отсчёт до смены ивента виден всегда.
-	// Предупреждение: последние 3 секунды надпись мигает, раз в секунду — короткий сигнал
 	const seconds = Math.ceil(EventTimeLeft);
-	const warning = EventTimeLeft <= EventWarning;
-
-	const label = runtime.objects.ИвентТекст?.getFirstInstance();
-	if (label)
-	{
-		label.text = "Через " + seconds + " с: " + NextEvent;
-		label.isVisible = !warning || EventTimeLeft % 0.5 > 0.15;
-	}
 	if (seconds <= 5 && seconds !== before) PlayClip("timer.mp3", 0.03);
 
 	// то, что ивенты делают каждый кадр
@@ -811,8 +742,17 @@ function RandomFreePoint(runtime)
 
 // Аудиофайлы проекта воспроизводятся через общий регулятор громкости.
 let AudioCtx = null;
-let MasterGain = null;
-let SoundVolume = 100;   // общий уровень в процентах, хранится между раундами
+const AudioChannels = {
+	music: { volume: 100, gain: null },
+	effects: { volume: 100, gain: null },
+};
+
+function SetChannelVolume(channel, value)
+{
+	channel.volume = value;
+	EnableSound();
+	if (channel.gain) channel.gain.gain.value = value / 100;
+}
 
 function EnableSound()
 {
@@ -820,14 +760,16 @@ function EnableSound()
 	if (!AudioCtx)
 	{
 		AudioCtx = new AudioContext();
-		MasterGain = AudioCtx.createGain();
-		MasterGain.gain.value = SoundVolume / 100;
-		MasterGain.connect(AudioCtx.destination);
+		for (const channel of Object.values(AudioChannels))
+		{
+			channel.gain = AudioCtx.createGain();
+			channel.gain.gain.value = channel.volume / 100;
+			channel.gain.connect(AudioCtx.destination);
+		}
 	}
 	if (AudioCtx.state === "suspended") AudioCtx.resume().catch(() => {});
 }
 
-// Один общий регулятор для музыки, двигателя и эффектов.
 let AudioRuntime;
 let AudioScene = 0;
 let RoundAudioEnded = false;
@@ -852,12 +794,12 @@ function StartAudioScene(runtime, theme)
 	NextShotSound = 1;
 	RoundAudioEnded = false;
 	EnableSound();
-	PlayClip(theme, 0.035, true);
+	PlayClip(theme, 0.035, true, false, AudioChannels.music);
 }
 
-async function PlayClip(name, level, loop = false, engine = false)
+async function PlayClip(name, level, loop = false, engine = false, channel = AudioChannels.effects)
 {
-	if (!AudioCtx || (!loop && SoundVolume === 0)) return;
+	if (!AudioCtx || (!loop && channel.volume === 0)) return;
 	const scene = AudioScene;
 	const engineChange = EngineChange;
 	try
@@ -878,7 +820,7 @@ async function PlayClip(name, level, loop = false, engine = false)
 		const gain = AudioCtx.createGain();
 		gain.gain.value = level;
 		source.connect(gain);
-		gain.connect(MasterGain);
+		gain.connect(channel.gain);
 		source.onended = () => {
 			PlayingClips.delete(source);
 			source.disconnect();
@@ -915,7 +857,6 @@ const DarkOpacity = 1;     // насколько темно (0 — светло,
 const DarkFadeTime = 1.5;    // за сколько секунд свет гаснет и включается
 const LightLength = 560;     // длина пятна света от фар (в пикселях игрового мира)
 const LightWidth = 420;      // ширина пятна света
-const DarkHudTexts = ["КоличествоМашинок", "ОбщееВремяИгрыТекст"];   // надписи, которые в темноте светлеют
 
 let Dark = null;             // спрайт темноты
 let DarkTarget = 0;          // к какой непрозрачности темнота сейчас идёт (0 или DarkOpacity)
@@ -991,14 +932,6 @@ function UpdateDarkness(runtime)
 		light.height = LightWidth * scale;
 	}
 
-	// чёрные надписи в темноте не видно — плавно делаем их белыми
-	const k = Dark.opacity / DarkOpacity;   // 0 — светло, 1 — темно
-	for (const name of DarkHudTexts)
-		for (const text of runtime.objects[name]?.instances() ?? [])
-		{
-			text.dayColor ??= text.fontColor;                           // запоминаем обычный цвет
-			text.fontColor = text.dayColor.map(c => c + (1 - c) * k);
-		}
 }
 
 // точка игрового мира → точка на экране (в координатах слоя HUD)
@@ -1362,7 +1295,6 @@ function SetMachineVisible(runtime, machine, visible)
 		{
 			bar.isVisible = visible;
 			bar.frame.isVisible = visible;
-			if (bar.track) bar.track.isVisible = visible;
 		}
 
 	// фара-«стиратель» в темноте: прозрачная ничего не стирает
