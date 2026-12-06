@@ -750,15 +750,15 @@
 					"behaviors": {
 						"Машина": {
 							"properties": {
-								"max-speed": 350,
-								"acceleration": 200,
-								"deceleration": 300,
-								"steer-speed": 225,
-								"drift-recover": 185,
-								"friction": 0.4,
+								"max-speed": 440,
+								"acceleration": 265,
+								"deceleration": 310,
+								"steer-speed": 105,
+								"drift-recover": 86,
+								"friction": 0,
 								"turn-while-stopped": false,
 								"set-angle": true,
-								"default-controls": true,
+								"default-controls": false,
 								"enabled": true
 							}
 						},
@@ -1216,10 +1216,10 @@
 								"speed": 0,
 								"acceleration": 0,
 								"gravity": 0,
-								"bounce-off-solids": true,
-								"set-angle": true,
+								"bounce-off-solids": false,
+								"set-angle": false,
 								"step": false,
-								"enabled": true
+								"enabled": false
 							}
 						}
 					},
@@ -1669,10 +1669,10 @@
 								"speed": 0,
 								"acceleration": 0,
 								"gravity": 0,
-								"bounce-off-solids": true,
-								"set-angle": true,
+								"bounce-off-solids": false,
+								"set-angle": false,
 								"step": false,
-								"enabled": true
+								"enabled": false
 							}
 						}
 					},
@@ -2088,10 +2088,10 @@
 								"speed": 0,
 								"acceleration": 0,
 								"gravity": 0,
-								"bounce-off-solids": true,
-								"set-angle": true,
+								"bounce-off-solids": false,
+								"set-angle": false,
 								"step": false,
-								"enabled": true
+								"enabled": false
 							}
 						}
 					},
@@ -2507,10 +2507,10 @@
 								"speed": 0,
 								"acceleration": 0,
 								"gravity": 0,
-								"bounce-off-solids": true,
-								"set-angle": true,
+								"bounce-off-solids": false,
+								"set-angle": false,
 								"step": false,
-								"enabled": true
+								"enabled": false
 							}
 						}
 					},

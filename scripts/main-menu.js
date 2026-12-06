@@ -239,19 +239,21 @@ export function MountArenaHud(onPause) {
 	}
 
 	return {
-		update({ timeLeft, hunters, currentEvent, nextEvent, eventTimeLeft, warning, boostCharge, recovering }) {
+		update({ timeLeft, hunters, hunterTotal, currentEvent, nextEvent, eventTimeLeft, warning, boostCharge, recovering }) {
 			const minutes = String(Math.floor(timeLeft / 60)).padStart(2, "0");
 			const seconds = String(timeLeft % 60).padStart(2, "0");
 			SetText(clock, `${minutes}:${seconds}`);
-			SetText(hunterCount, String(hunters));
+			SetText(hunterCount, hunters + " / " + hunterTotal);
+			event.hidden = !currentEvent && !nextEvent;
 			activeEvent.hidden = !currentEvent;
 			SetText(activeEvent, currentEvent);
 			event.toggleAttribute("data-warning", warning);
 			SetText(countdown, `СБОЙ СИГНАЛА ЧЕРЕЗ ${String(eventTimeLeft).padStart(2, "0")} С`);
 			SetText(upcoming, nextEvent);
+			boost.hidden = boostCharge === null;
 			boost.toggleAttribute("data-recovering", recovering);
 			SetText(boostStatus, recovering ? "Восстановление" : "");
-			if (boostBar.value !== boostCharge) boostBar.value = boostCharge;
+			if (boostCharge !== null && boostBar.value !== boostCharge) boostBar.value = boostCharge;
 		},
 		remove: () => host.remove(),
 	};
@@ -302,17 +304,19 @@ export function MountChannelTransition(switchLayout) {
 	};
 }
 
-export function MountRoundDialog({ state, timedOut = false, onResume, onMenu }) {
+export function MountRoundDialog({ state, result = null, onResume, onMenu }) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	const [caption, title, message] = RoundDialogText[state];
 	const canResume = state === "pause";
+	const winner = result?.winner === "monster" ? "Победил Монстр." : "Победили Охотники.";
+	const summary = result ? (result.timedOut ? "Время раунда вышло. " : "") + winner : message;
 	root.innerHTML = `
 		<style>${Styles}${RoundDialogStyles}</style>
 		<dialog class="round-dialog" data-state="${state}" aria-labelledby="round-title" aria-describedby="round-message">
 			<div class="kicker">${caption}</div>
 			<h2 id="round-title">${title}</h2>
-			<p id="round-message">${timedOut ? "Время раунда вышло." : message}</p>
+			<p id="round-message">${summary}</p>
 			<div class="round-actions">
 				${canResume ? Action("resume", "ПРОДОЛЖИТЬ", "", "››") : ""}
 				${Action("menu", "В ГЛАВНОЕ МЕНЮ", "", "‹")}
