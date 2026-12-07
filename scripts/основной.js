@@ -1114,7 +1114,6 @@ let CurrentEvent = "";               // какой ивент идёт сейч�
 let NextEvent = "";                  // какой ивент будет следующим
 
 const EventMargin = 150;       // стены и огонь не появляются ближе этого к краю арены
-const EventSafeDistance = 300; // ... и ближе этого к любой машине
 
 // вызывается в начале раунда (StartGame).
 // Стены и огонь прошлого раунда Construct уже удалил вместе с макетом — просто забываем их
@@ -1196,24 +1195,6 @@ function StopEvent(runtime, name)
 	if (name === EVENT_DARK)  DarkTarget = 0;             // свет плавно включается
 	if (name === EVENT_WALLS) RemoveArenaObstacles();
 	if (name === EVENT_FIRE)  RemoveFire();
-}
-
-// случайная точка арены, рядом с которой нет машин
-// (чтобы стена или огонь не появились прямо на машине). Не нашлось — null
-function RandomFreePoint(runtime)
-{
-	const layout = runtime.layout;
-	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()];
-
-	for (let attempt = 0; attempt < 20; attempt++)
-	{
-		const point = {
-			x: Rand(EventMargin, layout.width - EventMargin),
-			y: Rand(EventMargin, layout.height - EventMargin)
-		};
-		if (cars.every(car => !car || Distance(car, point) > EventSafeDistance)) return point;
-	}
-	return null;
 }
 
 // Аудиофайлы проекта воспроизводятся через общий регулятор громкости.
@@ -1426,9 +1407,9 @@ const ObstacleTypes = [
 	{ name: "Barrier", scale: 0.21, intact: [602, 358], broken: [602, 371], hp: 85 },
 	{ name: "Block", scale: 0.19, intact: [577, 380], broken: [595, 447], hp: 155 },
 ];
-const ObstacleFadeTime = 1;
-const ObstacleWallGap = 52;
-const ObstacleCarGap = 125;
+const ArenaEffectFadeTime = 1;
+const ArenaEventObjectGap = 52;
+const ArenaEventVehicleGap = 125;
 let ArenaObstacles = [];
 const ObstacleSolids = new Map();
 
@@ -1438,7 +1419,7 @@ function RectanglesOverlap(a, b, gap = 0)
 		a.top < b.bottom + gap && a.bottom > b.top - gap;
 }
 
-function FindObstaclePosition(runtime, width, height, wallBounds, carBounds)
+function FindArenaEventPosition(runtime, width, height, fixedBounds, carBounds, occupiedBounds)
 {
 	const halfWidth = width / 2;
 	const halfHeight = height / 2;
@@ -1453,9 +1434,9 @@ function FindObstaclePosition(runtime, width, height, wallBounds, carBounds)
 		const x = Rand(left, right);
 		const y = Rand(top, bottom);
 		const bounds = { left: x - halfWidth, right: x + halfWidth, top: y - halfHeight, bottom: y + halfHeight };
-		if (wallBounds.some(wall => RectanglesOverlap(bounds, wall, ObstacleWallGap))) continue;
-		if (carBounds.some(car => RectanglesOverlap(bounds, car, ObstacleCarGap))) continue;
-		if (ArenaObstacles.some(obstacle => RectanglesOverlap(bounds, obstacle.bounds, ObstacleWallGap))) continue;
+		if (fixedBounds.some(item => RectanglesOverlap(bounds, item, ArenaEventObjectGap))) continue;
+		if (carBounds.some(car => RectanglesOverlap(bounds, car, ArenaEventVehicleGap))) continue;
+		if (occupiedBounds.some(item => RectanglesOverlap(bounds, item, ArenaEventObjectGap))) continue;
 		return { x, y, bounds };
 	}
 	return null;
@@ -1476,7 +1457,8 @@ function SpawnArenaObstacles(runtime)
 		const [visualWidth, visualHeight] = model.intact.map(size => size * model.scale);
 		const maxWidth = Math.max(model.intact[0], model.broken[0]) * model.scale;
 		const maxHeight = Math.max(model.intact[1], model.broken[1]) * model.scale;
-		const point = FindObstaclePosition(runtime, rotated ? maxHeight : maxWidth, rotated ? maxWidth : maxHeight, wallBounds, carBounds);
+		const point = FindArenaEventPosition(runtime, rotated ? maxHeight : maxWidth, rotated ? maxWidth : maxHeight,
+			wallBounds, carBounds, ArenaObstacles.map(obstacle => obstacle.bounds));
 		if (!point) continue;
 
 		const sprite = type.createInstance("Слой 0", point.x, point.y);
@@ -1535,19 +1517,23 @@ function DamageArenaObstacle(runtime, obstacle, vehicle, impactSpeed)
 	return true;
 }
 
+function ArenaEventOpacity()
+{
+	const elapsed = EventDuration - EventDurationLeft;
+	const visibility = Math.max(0, Math.min(1, elapsed / ArenaEffectFadeTime, EventDurationLeft / ArenaEffectFadeTime));
+	const pulse = (0.5 + 0.5 * Math.sin(visibility * Math.PI * 4)) * (1 - visibility);
+	return visibility * (1 - pulse * 0.45);
+}
+
 function UpdateArenaObstacles(runtime)
 {
 	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()]
 		.filter(car => car && !car.dead && !car.downed);
-	const elapsed = EventDuration - EventDurationLeft;
-	const fadeIn = Math.min(1, elapsed / ObstacleFadeTime);
-	const fadeOut = Math.min(1, EventDurationLeft / ObstacleFadeTime);
-	const visibility = Math.min(fadeIn, fadeOut);
-	const pulse = (0.5 + 0.5 * Math.sin(visibility * Math.PI * 4)) * (1 - visibility);
+	const opacity = ArenaEventOpacity();
 
 	for (const obstacle of ArenaObstacles)
 	{
-		obstacle.sprite.opacity = visibility === 1 ? 1 : visibility * (1 - pulse * 0.45);
+		obstacle.sprite.opacity = opacity;
 		for (const car of obstacle.contacts)
 		{
 			const gap = obstacle.phase === "intact" ? 32 : 8;
@@ -1642,61 +1628,101 @@ function CheckMonsterWallContact(runtime, car)
 }
 
 // ===== Ивент «Опасные зоны» =====
-// Участки пола загораются. Кто стоит в огне — теряет здоровье.
-
-const FireCount = 5;          // сколько участков загорается
-const FireRadius = 110;       // радиус горящего участка
-const FireDamage = 0.2;       // урон монстру в секунду (в жизнях HP)
-const FireEnemyDamage = 15;   // урон охотнику в секунду (у него EnemyMaxHp жизней)
-
-let FireZones = [];           // горящие участки
+const FireCount = 3;
+const FireWidth = 228;
+const FireHeight = 152;
+const FireFrameCount = 4;
+const FireFramesPerSecond = 8;
+const FireDamageFraction = 0.5;   // полная полоска здоровья за две секунды
+let FireZones = [];
 
 function SpawnFire(runtime)
 {
+	const type = runtime.objects.Огонь;
+	if (!type) return;
+	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()];
+	const carBounds = cars.filter(car => car && !car.dead && !car.downed).map(car => car.getBoundingBox());
+	const fixedBounds = Instances(runtime, CFG.WallType).map(wall => wall.getBoundingBox());
+	for (const pickup of Pickups)
+		if (!pickup.inst.dead) fixedBounds.push(pickup.inst.getBoundingBox());
+
 	for (let i = 0; i < FireCount; i++)
 	{
-		const point = RandomFreePoint(runtime);
+		const point = FindArenaEventPosition(runtime, FireWidth, FireHeight, fixedBounds, carBounds,
+			FireZones.map(zone => zone.bounds));
 		if (!point) continue;
 
-		const fire = runtime.objects.Огонь?.createInstance("Слой 0", point.x, point.y);
-		if (!fire) return;
+		const base = type.createInstance("Слой 0", point.x, point.y);
+		base.setAnimation("HazardBase");
+		base.width = FireWidth;
+		base.height = FireHeight;
+		base.isVisible = true;
+		base.isCollisionEnabled = false;
+		base.opacity = 0;
+		base.moveToBottom();
 
-		fire.width = FireRadius * 2;
-		fire.height = FireRadius * 2;
-		fire.moveToBottom();   // огонь горит на полу, под машинами
-		FireZones.push(fire);
+		const flames = type.createInstance("Слой 0", point.x, point.y);
+		flames.setAnimation("HazardFlames");
+		flames.stopAnimation();
+		flames.width = FireWidth;
+		flames.height = FireHeight;
+		flames.isVisible = true;
+		flames.isCollisionEnabled = false;
+		flames.opacity = 0;
+		flames.blendMode = "additive";
+		flames.moveAdjacentToInstance(base, true);
+
+		FireZones.push({ ...point, base, flames, phase: RandInt(0, FireFrameCount - 1) });
 	}
 }
 
 function UpdateFire(runtime, car)
 {
-	// огонь мерцает
-	for (const fire of FireZones)
-		fire.opacity = 0.75 + 0.25 * Math.sin(runtime.gameTime * 12 + fire.x);
-
-	// монстр в огне — теряет жизни
-	if (InFire(car)) DamageMonster(runtime, FireDamage * runtime.dt);
-
-	// охотники в огне — тоже
-	for (const enemy of runtime.objects.enemy.instances())
+	const elapsed = EventDuration - EventDurationLeft;
+	const opacity = ArenaEventOpacity();
+	for (const zone of FireZones)
 	{
-		if (enemy.downed || enemy.dead || !InFire(enemy)) continue;
+		const { base, flames, phase } = zone;
+		const frame = (Math.floor(elapsed * FireFramesPerSecond) + phase) % FireFrameCount;
+		if (flames.animationFrame !== frame)
+		{
+			flames.animationFrame = frame;
+			flames.width = FireWidth;
+			flames.height = FireHeight;
+		}
+		base.opacity = opacity;
+		flames.opacity = opacity * 0.72;
+	}
 
-		enemy.hp -= FireEnemyDamage * runtime.dt;
-		if (enemy.hp <= 0) KillHunter(runtime, enemy);   // взрыв, минус жизнь, респавн (или выбывание)
+	// Пока загорается основание, даём секунду на выезд. При затухании урон снижается.
+	const activeTime = Math.min(runtime.dt, Math.max(0, elapsed - ArenaEffectFadeTime));
+	const damage = FireDamageFraction * activeTime * Math.min(1, EventDurationLeft / ArenaEffectFadeTime);
+	if (damage <= 0) return;
+
+	if (!car.downed && InFire(car)) DamageMonster(runtime, HPMax * damage);
+	for (const hunter of runtime.objects.enemy.instances())
+	{
+		if (hunter.downed || hunter.dead || ShieldLeft(car, hunter) > 0 || !InFire(hunter)) continue;
+		hunter.hp = Math.max(0, hunter.hp - EnemyMaxHp * damage);
+		if (hunter.hp <= 0) KillHunter(runtime, hunter);
 	}
 }
 
-// стоит ли объект в огне
-function InFire(obj)
+function InFire(point, gap = 0)
 {
-	return FireZones.some(fire => Distance(obj, fire) < FireRadius);
+	// Урон начинается внутри размеченного основания, за внешней кромкой свечения.
+	const halfWidth = FireWidth * 0.44 + gap;
+	const halfHeight = FireHeight * 0.41 + gap;
+	return FireZones.some(zone => Math.abs(point.x - zone.x) <= halfWidth && Math.abs(point.y - zone.y) <= halfHeight);
 }
 
-// ивент закончился — огонь гаснет
 function RemoveFire()
 {
-	for (const fire of FireZones) fire.destroy();
+	for (const { base, flames } of FireZones)
+	{
+		base.destroy();
+		flames.destroy();
+	}
 	FireZones = [];
 }
 
@@ -1838,7 +1864,7 @@ function FindSafePoint(runtime, hunter, mates)
 		};
 		if (monster && Distance(monster, p) < RespawnMonsterDistance) continue;
 		if (mates.some(m => Distance(m, p) < RespawnMateDistance)) continue;
-		if (FireZones.some(f => Distance(f, p) < FireRadius + 80)) continue;
+		if (InFire(p, 80)) continue;
 		if (touchesWall(p.x, p.y)) continue;
 		result = p;
 	}
@@ -2442,7 +2468,7 @@ function PlacePickup(runtime, inst)
 		};
 		if (machines.some(m => m && !m.dead && Distance(m, p) < PickupMachineDistance)) continue;
 		if (Pickups.some(o => !o.inst.dead && Distance(o.inst, p) < PickupSpacing)) continue;
-		if (FireZones.some(f => Distance(f, p) < FireRadius)) continue;
+		if (InFire(p)) continue;
 
 		inst.x = p.x;
 		inst.y = p.y;

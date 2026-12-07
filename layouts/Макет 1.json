@@ -7,6 +7,36 @@
 			"subLayers": [],
 			"instances": [
 				{
+					"type": "Огонь",
+					"properties": {
+						"initially-visible": false,
+						"initial-animation": "HazardBase",
+						"initial-frame": 0,
+						"enable-collisions": false,
+						"live-preview": false
+					},
+					"uid": 79,
+					"sid": 660673350976102,
+					"tags": "",
+					"instanceVariables": {},
+					"behaviors": {},
+					"showing": true,
+					"locked": false,
+					"world": {
+						"x": -420,
+						"y": -220,
+						"width": 228,
+						"height": 152,
+						"originX": 0.5,
+						"originY": 0.5,
+						"color": [
+							1,
+							1,
+							1
+						]
+					}
+				},
+				{
 					"type": "ArenaObstacle",
 					"properties": {
 						"initially-visible": false,
