@@ -6,6 +6,9 @@ const LaserHitInterval = 0.45;
 let LaserHitCooldown = 0;
 let HP = HPMax;      // сколько жизней осталось
 let RoundResult = null;
+let RoundScene = null;
+const RoundOverviewTime = 1.8;
+const RoundDialogDelay = 1.15;
 let Invuln = 0;     // секунд неуязвимости после удара
 const ZoomStart = 1.45;
 const ZoomMin = 0.78;
@@ -144,6 +147,7 @@ let UnmountMenu;
 
 function StartMenu(runtime)
 {
+	RoundScene = null;
 	runtime.mouse?.setCursorStyle("default");
 	FinishChannelTransition();
 	ClearRoundMenu();
@@ -184,16 +188,19 @@ function StartGame(runtime)
 	UnmountMenu?.();
 	UnmountMenu = undefined;
 	StartAudioScene(runtime, PlayerIsMonster ? "monsters_theme.mp3" : "hunters_theme.mp3");
+	if (AudioCtx)
+		for (const cue of ["success.mp3", "failure.mp3"]) LoadClip(cue).catch(() => {});
 	PlayClip("background_noise.mp3", 0.03, true);   // непрерывный фон арены
 	runtime.timeScale = 1;   // новый раунд всегда без паузы
 	HP = HPMax;
 	LaserHitCooldown = 0;
 	RoundResult = null;
+	RoundScene = null;
 	GameTimeLeft = Minutes * 60;
 	Invuln = 0;
 
 	ResetHunters(runtime);   // обнуляет выстрелы, HP монстров и летящие лучи
-	ResetDeathFx(runtime);   // сбрасывает взрывы, обломки и отложенное окно итогов
+	ResetDeathFx(runtime);
 	BoostLeft = BoostMax;
 	BoostLocked = false;
 
@@ -314,10 +321,18 @@ function ShowPopup(runtime, state, result = null)
 {
 	if (CloseRoundDialog) return;
 
-	runtime.timeScale = 0;
+	const pause = state === "pause";
+	const backgroundPaused = !pause && RoundScene.reducedMotion;
+	if (pause || backgroundPaused) runtime.timeScale = 0;
 	CloseRoundDialog = MountRoundDialog({
 		state,
 		result,
+		backgroundPaused,
+		onToggleBackground: () => {
+			const stopped = runtime.timeScale !== 0;
+			runtime.timeScale = stopped ? 0 : 1;
+			return stopped;
+		},
 		onResume: () => {
 			CloseRoundDialog?.();
 			CloseRoundDialog = undefined;
@@ -327,16 +342,25 @@ function ShowPopup(runtime, state, result = null)
 		onMenu: () => SwitchChannel(runtime, MENU_LAYOUT),
 	});
 
-	if (state === "pause")
-	{
-		AudioCtx?.suspend().catch(() => {});
-	}
-	else if (!RoundAudioEnded)
-	{
-		RoundAudioEnded = true;
-		StopSceneSounds();
-		PlayClip(state === "victory" ? "success.mp3" : "failure.mp3", 0.5);
-	}
+	if (pause) AudioCtx?.suspend().catch(() => {});
+}
+
+function ArenaFitScale(runtime)
+{
+	const { left, top, right, bottom } = ArenaViewBounds;
+	return Math.max(runtime.viewportWidth / (right - left), runtime.viewportHeight / (bottom - top));
+}
+
+function SetArenaView(runtime, x, y, scale)
+{
+	const { left, top, right, bottom } = ArenaViewBounds;
+	const halfW = runtime.viewportWidth / scale / 2;
+	const halfH = runtime.viewportHeight / scale / 2;
+	runtime.layout.scale = scale;
+	runtime.layout.scrollTo(
+		Math.min(Math.max(x, left + halfW), right - halfW),
+		Math.min(Math.max(y, top + halfH), bottom - halfH)
+	);
 }
 
 // ===== Камера: следим за машиной, на скорости отдаляемся =====
@@ -347,22 +371,14 @@ function UpdateCamera(runtime, car)
 	let target = ZoomStart + (ZoomMin - ZoomStart) * t;       // целевой масштаб
 
 	// Камера видит декорации за стенами, но останавливается до края изображения.
-	const layout = runtime.layout;
-	const { left, top, right, bottom } = ArenaViewBounds;
-	const fitScale = Math.max(runtime.viewportWidth / (right - left), runtime.viewportHeight / (bottom - top));
+	const fitScale = ArenaFitScale(runtime);
 	target = Math.max(target, fitScale);
 
 	// плавно тянем текущий масштаб к целевому
 	CamZoom += (target - CamZoom) * (1 - Math.exp(-ZoomSmooth * runtime.dt));
 	CamZoom = Math.max(CamZoom, fitScale);
 
-	layout.scale = CamZoom;
-
-	const halfW = runtime.viewportWidth  / CamZoom / 2;
-	const halfH = runtime.viewportHeight / CamZoom / 2;
-	const x = Math.min(Math.max(car.x, left + halfW), right - halfW);
-	const y = Math.min(Math.max(car.y, top + halfH), bottom - halfH);
-	layout.scrollTo(x, y);
+	SetArenaView(runtime, car.x, car.y, CamZoom);
 }
 
 // мгновенно поставить камеру на машину (без плавного наезда)
@@ -374,13 +390,14 @@ function ResetCamera(runtime, car)
 // ===== Каждый кадр =====
 function Tick(runtime)
 {
-	if (CloseRoundDialog || runtime.dt <= 0) return;
+	if (runtime.dt <= 0) return;
 	UpdateEffects(runtime);
 	if (RoundResult)
 	{
-		UpdateEndPopup(runtime);
+		UpdateRoundScene(runtime);
 		return;
 	}
+	if (CloseRoundDialog) return;
 
 	const car = runtime.objects.car.getFirstInstance();
 	if (!car) return;
@@ -402,7 +419,6 @@ function Tick(runtime)
 	const winner = GetRoundWinner(runtime);
 	if (winner)
 	{
-		UpdateArenaHud(runtime);
 		FinishRound(runtime, winner);
 		return;
 	}
@@ -844,6 +860,15 @@ function MoveMonster(runtime, monster)
 	if (!state.target) return;
 
 	const next = Navigate(runtime, monster, state.target, 40);
+	DriveMonsterToward(runtime, monster, next, next === state.target, state.topSpeed ?? drive.maxSpeed);
+}
+
+function DriveMonsterToward(runtime, monster, next, finalPoint, topSpeed)
+{
+	const drive = monster.behaviors.Машина;
+	const state = NavigationState(monster);
+	const now = runtime.gameTime;
+	drive.turnWhileStopped = true;
 	const angle = AngleFromTo(monster, next) - monster.angle;
 	const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
 	const aligned = Math.abs(turn) < 0.85;
@@ -863,10 +888,10 @@ function MoveMonster(runtime, monster)
 
 	const recovery = escape || (now < (state.reverseUntil ?? 0) ? state.recoverDirection : 0);
 	const reversing = recovery < 0;
-	state.topSpeed ??= drive.maxSpeed;
+	state.topSpeed = topSpeed;
 	// На узлах маршрута снижаем скорость, чтобы машина не срезала угол по инерции.
-	const routeSpeed = next === state.target ? state.topSpeed : Math.max(85, Distance(monster, next) * 2.6);
-	drive.maxSpeed = Math.min(state.topSpeed, recovery ? 130 : aligned ? routeSpeed : 110);
+	const routeSpeed = finalPoint ? topSpeed : Math.max(85, Distance(monster, next) * 2.6);
+	drive.maxSpeed = Math.min(topSpeed, recovery ? 130 : aligned ? routeSpeed : 110);
 	const steer = recovery && now < (state.escapeStraightUntil ?? 0) ? 0 : reversing || drive.speed < -12 ? -turn : turn;
 	const left = steer < -0.08;
 	const right = steer > 0.08;
@@ -1171,20 +1196,126 @@ function GetRoundWinner(runtime)
 function FinishRound(runtime, winner)
 {
 	RoundResult = { winner, timedOut: HP > 0 && GameTimeLeft === 0 && winner === "hunters" };
+	const { layout } = runtime;
+	const vehicles = [...LiveMonsters(runtime), ...runtime.objects.enemy.getAllInstances()]
+		.filter(vehicle => !vehicle.dead && !vehicle.downed);
+	const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+	RoundScene = {
+		elapsed: 0, reducedMotion, vehicles,
+		camera: { x: layout.scrollX, y: layout.scrollY, scale: layout.scale },
+		effects: [...ArenaObstacles.map(obstacle => obstacle.sprite), ...FireZones.flatMap(zone => [zone.base, zone.flames])]
+			.map(sprite => ({ sprite, opacity: sprite.opacity })),
+		dialogShown: false,
+	};
+	for (const vehicle of vehicles)
+	{
+		VehicleNavigation.delete(vehicle);
+		const weapon = hunterState.get(vehicle);
+		if (weapon) weapon.aim = null;
+		if (reducedMotion) vehicle.behaviors.Машина?.stop();
+	}
 	runtime.mouse?.setCursorStyle("default");
-	EndPopupTimer = EndPopupDelay;
-	StopEvent(runtime, CurrentEvent);
 	CurrentEvent = "";
-	if (Dark) Dark.opacity = 0;
+	DarkTarget = 0;
+	ArenaHud?.remove();
+	ArenaHud = undefined;
+	for (const bar of runtime.objects.ПолоскаЗдоровья?.instances() ?? []) bar.isVisible = false;
+	SetRoundAudio(winner === (PlayerIsMonster ? "monster" : "hunters"));
+}
 
-	const drive = runtime.objects.car.getFirstInstance()?.behaviors.Машина;
-	if (drive) drive.isEnabled = false;
-	for (const hunter of runtime.objects.enemy.instances()) SetHunterLogic(hunter, false);
-	for (const laser of lasers) laser.inst.destroy();
-	lasers = [];
-	StopSceneSounds();
+function UpdateRoundScene(runtime)
+{
+	const scene = RoundScene;
+	scene.elapsed += runtime.dt;
+	const { layout } = runtime;
+	const progress = scene.reducedMotion ? 1 : Math.min(1, scene.elapsed / RoundOverviewTime);
+	const eased = progress * progress * (3 - 2 * progress);
+	const start = scene.camera;
+	const fit = ArenaFitScale(runtime);
+	SetArenaView(runtime,
+		start.x + (layout.width / 2 - start.x) * eased,
+		start.y + (layout.height / 2 - start.y) * eased,
+		Math.max(fit, start.scale + (fit - start.scale) * eased)
+	);
+
+	if (scene.effects.length)
+	{
+		const opacity = Math.max(0, 1 - scene.elapsed / ArenaEffectFadeTime);
+		for (const effect of scene.effects) effect.sprite.opacity = effect.opacity * opacity;
+		if (opacity === 0)
+		{
+			RemoveArenaObstacles();
+			RemoveFire();
+			scene.effects.length = 0;
+		}
+	}
+
+	for (const vehicle of scene.vehicles)
+	{
+		if (vehicle.behaviors.Машина) UpdateInvuln(runtime, vehicle);
+		else UpdateHunterProtection(vehicle, runtime.dt);
+		if (!scene.reducedMotion || scene.dialogShown) CruiseAfterRound(runtime, vehicle);
+	}
+	if (!scene.reducedMotion || scene.dialogShown) ApplyPush(runtime);
+	if (lasers.length) UpdateLasers(runtime, runtime.dt);
+	UpdateDarkness(runtime);
+	UpdateEnemyWheels(runtime);
+	UpdateGuns(runtime);
 	UpdateHealthBars(runtime);
-	UpdateArenaHud(runtime);
+
+	if (!scene.dialogShown && scene.elapsed >= RoundDialogDelay)
+	{
+		scene.dialogShown = true;
+		const victory = RoundResult.winner === (PlayerIsMonster ? "monster" : "hunters");
+		ShowPopup(runtime, victory ? "victory" : "defeat", RoundResult);
+	}
+}
+
+function CruiseAfterRound(runtime, vehicle)
+{
+	const drive = vehicle.behaviors.Машина;
+	if (drive) CheckMonsterWallContact(runtime, vehicle);
+	const clearance = drive ? 48 : 34;
+	const state = NavigationState(vehicle);
+	if (!state.cruiseTarget || Distance(vehicle, state.cruiseTarget) < 80 || runtime.gameTime >= state.cruiseUntil)
+	{
+		const grid = NavigationGrid(runtime, clearance);
+		let bestScore = -Infinity;
+		for (let attempt = 0; attempt < 32; attempt++)
+		{
+			const index = RandInt(0, grid.cells.length - 1);
+			if (grid.cells[index]) continue;
+			const point = GridPoint(grid, index);
+			const distance = Distance(vehicle, point);
+			if (distance < 220 || distance > 1050) continue;
+			const score = 1.5 * Math.cos(AngleFromTo(vehicle, point) - vehicle.angle) +
+				(NavigationClear(grid, vehicle, point) ? 1 : 0);
+			if (score <= bestScore) continue;
+			bestScore = score;
+			state.cruiseTarget = point;
+		}
+		state.cruiseUntil = runtime.gameTime + 7;
+		state.planAt = 0;
+	}
+	if (!state.cruiseTarget) return;
+
+	const next = Navigate(runtime, vehicle, state.cruiseTarget, clearance);
+	if (drive)
+	{
+		DriveMonsterToward(runtime, vehicle, next, next === state.cruiseTarget, 150);
+		return;
+	}
+	const recovery = WallRecovery(runtime, vehicle);
+	if (recovery)
+	{
+		DriveHunter(runtime, vehicle, recovery * 90);
+		return;
+	}
+	const angle = AngleFromTo(vehicle, next) - vehicle.angle;
+	const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+	const step = Math.PI * 0.58 * runtime.dt;
+	TurnHunter(vehicle, vehicle.angle + Math.max(-step, Math.min(step, turn)));
+	DriveHunter(runtime, vehicle, Math.abs(turn) > 0.65 ? 65 : 138);
 }
 
 // ===================================================
@@ -1345,7 +1476,47 @@ function StartAudioScene(runtime, theme)
 	NextShotSound = 1;
 	RoundAudioEnded = false;
 	EnableSound();
+	if (AudioCtx)
+	{
+		const music = AudioChannels.music;
+		music.gain.gain.cancelScheduledValues(AudioCtx.currentTime);
+		music.gain.gain.setValueAtTime(music.volume / 100, AudioCtx.currentTime);
+	}
 	PlayClip(theme, 0.035, true, false, AudioChannels.music);
+}
+
+function LoadClip(name)
+{
+	if (!ClipBuffers.has(name))
+	{
+		const buffer = AudioRuntime.assets.getProjectFileUrl(name)
+			.then(url => fetch(url)).then(response => response.arrayBuffer())
+			.then(data => AudioCtx.decodeAudioData(data))
+			.catch(error => {
+				ClipBuffers.delete(name);
+				throw error;
+			});
+		ClipBuffers.set(name, buffer);
+	}
+	return ClipBuffers.get(name);
+}
+
+function SetRoundAudio(victory)
+{
+	RoundAudioEnded = true;
+	EngineChange++;
+	if (!AudioCtx) return;
+
+	const now = AudioCtx.currentTime;
+	const music = AudioChannels.music;
+	music.gain.gain.setTargetAtTime(music.volume / 100 * 0.4, now, 0.22);
+	for (const source of PlayingClips)
+	{
+		if (!source.engine) continue;
+		source.clipGain.setTargetAtTime(0, now, 0.1);
+		source.stop(now + 0.5);
+	}
+	PlayClip(victory ? "success.mp3" : "failure.mp3", 0.5);
 }
 
 async function PlayClip(name, level, loop = false, engine = false, channel = AudioChannels.effects)
@@ -1355,14 +1526,7 @@ async function PlayClip(name, level, loop = false, engine = false, channel = Aud
 	const engineChange = EngineChange;
 	try
 	{
-		if (!ClipBuffers.has(name))
-		{
-			const buffer = AudioRuntime.assets.getProjectFileUrl(name)
-				.then(url => fetch(url)).then(response => response.arrayBuffer())
-				.then(data => AudioCtx.decodeAudioData(data));
-			ClipBuffers.set(name, buffer);
-		}
-		const buffer = await ClipBuffers.get(name);
+		const buffer = await LoadClip(name);
 		if (scene !== AudioScene || (engine && engineChange !== EngineChange)) return;
 		const source = AudioCtx.createBufferSource();
 		source.buffer = buffer;
@@ -1370,6 +1534,7 @@ async function PlayClip(name, level, loop = false, engine = false, channel = Aud
 		source.engine = engine;
 		const gain = AudioCtx.createGain();
 		gain.gain.value = level;
+		source.clipGain = gain.gain;
 		source.connect(gain);
 		gain.connect(channel.gain);
 		source.onended = () => {
@@ -1609,7 +1774,7 @@ function RemoveObstacleSolid(obstacle)
 
 function DamageArenaObstacle(runtime, obstacle, vehicle, impactSpeed)
 {
-	if (vehicle.respawnProtection > 0 || obstacle.phase !== "intact" ||
+	if (RoundResult || vehicle.respawnProtection > 0 || obstacle.phase !== "intact" ||
 		impactSpeed <= RamMinSpeed || obstacle.contacts.has(vehicle)) return false;
 
 	obstacle.contacts.add(vehicle);
@@ -2097,15 +2262,18 @@ function UpdateRespawns(runtime)
 			hunter.respawnIn = Math.max(0, hunter.respawnIn - dt);
 			if (hunter.respawnIn <= 1e-6 && !RespawnHunter(runtime, hunter)) hunter.respawnIn = 0.25;
 		}
-		else if (hunter.respawnProtection > 0)
-		{
-			const remaining = hunter.respawnProtection - dt;
-			hunter.respawnProtection = remaining <= 1e-6 ? 0 : remaining;
-			const t = Math.min(1, (RespawnProtection - hunter.respawnProtection) / RespawnFadeTime);
-			const opacity = t * t * (3 - 2 * t);
-			if (hunter.opacity !== opacity) SetHunterOpacity(hunter, opacity);
-		}
+		else UpdateHunterProtection(hunter, dt);
 	}
+}
+
+function UpdateHunterProtection(hunter, dt)
+{
+	if (!(hunter.respawnProtection > 0)) return;
+	const remaining = hunter.respawnProtection - dt;
+	hunter.respawnProtection = remaining <= 1e-6 ? 0 : remaining;
+	const t = Math.min(1, (RespawnProtection - hunter.respawnProtection) / RespawnFadeTime);
+	const opacity = t * t * (3 - 2 * t);
+	if (hunter.opacity !== opacity) SetHunterOpacity(hunter, opacity);
 }
 
 function RespawnHunter(runtime, hunter)
@@ -2186,11 +2354,6 @@ const FX =
 
 const MonsterPartTypes = ["Колесо"];   // спрайты, прикреплённые к Монстру: прячутся вместе с ним (добавь свои, если есть)
 
-// Окно победы/проигрыша ставит игру на паузу (timeScale = 0) и заморозило бы взрыв,
-// поэтому показываем его не сразу, а чуть позже
-const EndPopupDelay = 1.2;       // с: пауза между гибелью Монстра (или последнего охотника) и окном итогов
-let EndPopupTimer = -1;          // секунд до окна итогов (-1 — не запланировано)
-
 const MissingTypes = new Set();  // чтобы про отсутствующий спрайт предупредить в консоли один раз
 let FxSizes = {};                // имя спрайта -> { w, h }: размер, который ты выставил образцу на макете
 
@@ -2198,7 +2361,6 @@ let FxSizes = {};                // имя спрайта -> { w, h }: разм�
 function ResetDeathFx(runtime)
 {
 	Effects = [];
-	EndPopupTimer = -1;
 
 	// Образцы эффектов, которые лежат на макете: запоминаем их размер (как ты его выставил в редакторе)
 	// и убираем, арену они засорять не должны. Нет образца — спрайт будет размером с загруженную картинку
@@ -2246,7 +2408,7 @@ function PlayDeathFx(runtime, machine, isMonster, onHide)
 	else
 	{
 		PlayClip("explosion.mp3", 0.45);
-		PlayClip("success.mp3", 0.25);
+		if (!GetRoundWinner(runtime)) PlayClip("success.mp3", 0.25);
 	}
 	SpawnDebris(runtime, x, y, layerName, isMonster);   // обломки — первыми, чтобы взрыв рисовался поверх
 	SpawnExplosion(runtime, x, y, layerName, onHide);
@@ -2385,19 +2547,6 @@ function KillMonster(runtime)
 		if (!monster.dead) SetMachineVisible(runtime, monster, false);   // взрыв доиграл — Монстр исчезает
 	});
 
-}
-
-// каждый кадр (из Tick)
-function UpdateEndPopup(runtime)
-{
-	if (EndPopupTimer < 0) return;
-
-	EndPopupTimer -= runtime.dt;
-	if (EndPopupTimer > 0) return;
-
-	EndPopupTimer = -1;
-	const playerTeam = PlayerIsMonster ? "monster" : "hunters";
-	ShowPopup(runtime, RoundResult.winner === playerTeam ? "victory" : "defeat", RoundResult);
 }
 
 // Монстры, которые ещё в бою (взорванный Монстр — не цель и не ловит лучи)
@@ -3034,7 +3183,7 @@ function UpdateLasers(runtime, dt)
 
 		if (tMonster !== Infinity && tMonster <= tWall)   // Монстр оказался раньше стены — попадание
 		{
-			if (LaserHitCooldown === 0 && Invuln <= 0)
+			if (!RoundResult && LaserHitCooldown === 0 && Invuln <= 0)
 			{
 				DamageMonster(runtime, CFG.LaserDamage);
 				LaserHitCooldown = LaserHitInterval;

@@ -141,13 +141,29 @@ const RoundDialogStyles = `
 .round-dialog::backdrop { background:#020407c9; }
 .round-dialog[data-state="victory"] { --round-accent:var(--pink); }
 .round-dialog[data-state="defeat"] { --round-accent:var(--red); }
+.round-dialog:not([data-state="pause"]) { inset:auto 0 clamp(.6rem,4dvh,2rem); margin:0 auto;
+	inline-size:min(25rem,calc(100% - 1.2rem)); padding:.95rem 1.2rem;
+	background:#090d15ed; }
+.round-dialog:not([data-state="pause"])::backdrop {
+	background:linear-gradient(#02040718 35%,#02040799 100%); }
 .round-dialog .kicker { color:var(--round-accent); font-size:.75rem; }
 .round-dialog h2 { margin:.4rem 0; font-size:clamp(1.65rem,7vw,2.8rem);
 	line-height:1.05; text-shadow:-2px 0 color-mix(in srgb,var(--round-accent) 55%,transparent); }
 .round-dialog p { color:var(--dim); }
 .round-actions { display:grid; gap:.75rem; margin:1.5rem auto 0; max-inline-size:20rem; }
 .round-actions .action { --accent:var(--round-accent); }
-.round-actions .action[data-action="menu"]:not(:only-child) { --accent:var(--pink); }
+.round-dialog[data-state="pause"] .action[data-action="menu"] { --accent:var(--pink); }
+.round-dialog:not([data-state="pause"]) .round-actions { gap:.45rem; margin-top:.8rem; }
+.round-dialog:not([data-state="pause"]) .face { min-height:2.6rem; }
+.round-background { justify-self:center; border-color:transparent; min-height:2rem;
+	padding:.25rem .5rem; color:var(--dim); background:transparent; }
+.round-background:hover { color:#f4f7f8; }
+@media (prefers-reduced-motion:no-preference) {
+	.round-dialog:not([data-state="pause"]) { animation:result-in .55s ease-out both; }
+	.round-dialog:not([data-state="pause"])::backdrop { animation:result-backdrop .55s ease-out both; }
+}
+@keyframes result-in { from { opacity:0; transform:translateY(.55rem); } }
+@keyframes result-backdrop { from { opacity:0; } }
 `;
 
 const RoundDialogText = {
@@ -341,7 +357,7 @@ export function MountChannelTransition(switchLayout) {
 	};
 }
 
-export function MountRoundDialog({ state, result = null, onResume, onMenu }) {
+export function MountRoundDialog({ state, result = null, onResume, onMenu, backgroundPaused, onToggleBackground }) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	const [caption, title, message] = RoundDialogText[state];
@@ -357,11 +373,17 @@ export function MountRoundDialog({ state, result = null, onResume, onMenu }) {
 			<div class="round-actions">
 				${canResume ? Action("resume", "ПРОДОЛЖИТЬ", "", "››") : ""}
 				${Action("menu", "В ГЛАВНОЕ МЕНЮ", "", "‹")}
+				${canResume ? "" : '<button class="round-background" type="button" data-action="background"></button>'}
 			</div>
 		</dialog>`;
 	const dialog = root.querySelector("dialog");
 	const buttons = [...dialog.querySelectorAll("button")];
 	buttons[0].autofocus = true;
+	const background = dialog.querySelector(".round-background");
+	function UpdateBackgroundLabel(paused) {
+		if (background) background.textContent = paused ? "ОЖИВИТЬ ФОН" : "ПРИОСТАНОВИТЬ ФОН";
+	}
+	UpdateBackgroundLabel(backgroundPaused);
 	dialog.addEventListener("cancel", event => {
 		event.preventDefault();
 		if (canResume) onResume();
@@ -370,6 +392,7 @@ export function MountRoundDialog({ state, result = null, onResume, onMenu }) {
 		const action = event.target.closest("button")?.dataset.action;
 		if (action === "resume") onResume();
 		if (action === "menu") onMenu();
+		if (action === "background") UpdateBackgroundLabel(onToggleBackground());
 	});
 	dialog.addEventListener("keydown", event => {
 		if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
