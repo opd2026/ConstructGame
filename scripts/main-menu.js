@@ -79,6 +79,7 @@ h1 canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
 	background:color-mix(in srgb,var(--accent) 15%,#070a11);
 	box-shadow:0 0 .8rem color-mix(in srgb,var(--accent) 36%,transparent); }
 [data-panel="options"] { width:min(100%,24rem); }
+[data-panel="roles"] { gap:.65rem; }
 [data-panel="options"] .action { --accent:var(--pink); }
 [data-panel="options"] .legend { color:var(--pink); letter-spacing:.16em; }
 .range-field { --range-accent:var(--cyan); display:grid; grid-template-columns:1fr auto;
@@ -169,6 +170,12 @@ const ArenaHudStyles = `
 	font-weight:700; font-variant-numeric:tabular-nums; }
 .hud-hunters { grid-column:1/-1; color:var(--dim); }
 .hud-hunters b { color:#f4f7f8; }
+.hud-lives { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between;
+	gap:.45rem; border-top:1px solid #4fe8ee33; padding-top:.25rem; }
+.hud-life-count { display:flex; align-items:center; gap:.2rem; color:var(--cyan);
+	font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hud-life-count img { width:1.25rem; height:1.25rem; object-fit:contain; }
+.hud-respawn { grid-column:1/-1; color:#ffc45b; font-variant-numeric:tabular-nums; margin:0; }
 .hud-ammo { grid-column:1/-1; display:flex; align-items:baseline; justify-content:space-between;
 	gap:.4rem; padding-top:.25rem; border-top:1px solid #4fe8ee33; }
 .hud-ammo b { color:var(--cyan); font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -204,7 +211,7 @@ const ArenaHudStyles = `
 }
 `;
 
-export function MountArenaHud(onPause) {
+export function MountArenaHud(onPause, lifeIcons) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	root.innerHTML = `
@@ -214,6 +221,11 @@ export function MountArenaHud(onPause) {
 				<div><p class="hud-label">РАУНД</p><time class="hud-time"></time></div>
 				<button type="button" class="hud-pause" title="Пауза (Esc)">Ⅱ ПАУЗА</button>
 				<div class="hud-hunters">Охотники <b></b></div>
+				<div class="hud-lives">
+					<span class="hud-label"></span>
+					<div class="hud-life-count"><img alt=""><img alt="" hidden><b></b></div>
+				</div>
+				<p class="hud-label hud-respawn" hidden></p>
 				<div class="hud-ammo" hidden><span class="hud-label">БОЕЗАПАС</span><b></b></div>
 			</div>
 			<div class="hud-panel hud-event">
@@ -229,6 +241,14 @@ export function MountArenaHud(onPause) {
 	const find = selector => root.querySelector(selector);
 	const clock = find(".hud-time");
 	const hunterCount = find(".hud-hunters b");
+	const livesLabel = find(".hud-lives .hud-label");
+	const livesCount = find(".hud-life-count b");
+	const [fullLife, emptyLife] = root.querySelectorAll(".hud-life-count img");
+	Promise.all([lifeIcons.full, lifeIcons.empty]).then(([full, empty]) => {
+		fullLife.src = full;
+		emptyLife.src = empty;
+	}).catch(error => console.warn("Life icons unavailable", error));
+	const respawn = find(".hud-respawn");
 	const ammoRow = find(".hud-ammo");
 	const ammoCount = find(".hud-ammo b");
 	const event = find(".hud-event");
@@ -246,11 +266,18 @@ export function MountArenaHud(onPause) {
 	}
 
 	return {
-		update({ timeLeft, hunters, hunterTotal, currentEvent, nextEvent, eventTimeLeft, warning, boostCharge, recovering, ammo, ammoCapacity }) {
+		update({ timeLeft, hunters, hunterTotal, lives, livesTotal, teamLives, respawnStatus, currentEvent, nextEvent,
+			eventTimeLeft, warning, boostCharge, recovering, ammo, ammoCapacity }) {
 			const minutes = String(Math.floor(timeLeft / 60)).padStart(2, "0");
 			const seconds = String(timeLeft % 60).padStart(2, "0");
 			SetText(clock, `${minutes}:${seconds}`);
 			SetText(hunterCount, hunters + " / " + hunterTotal);
+			SetText(livesLabel, teamLives ? "ЖИЗНИ ОХОТНИКОВ" : "ЖИЗНИ");
+			SetText(livesCount, lives + " / " + livesTotal);
+			fullLife.hidden = lives === 0;
+			emptyLife.hidden = lives > 0;
+			respawn.hidden = !respawnStatus;
+			SetText(respawn, respawnStatus);
 			ammoRow.hidden = ammo === null;
 			ammoRow.toggleAttribute("data-empty", ammo === 0);
 			if (ammo !== null) SetText(ammoCount, ammo + " / " + ammoCapacity);
@@ -359,7 +386,8 @@ export function MountRoundDialog({ state, result = null, onResume, onMenu }) {
 	};
 }
 
-export function MountMainMenu({ count, minCount, maxCount, musicVolume, effectsVolume, onCount, onMusicVolume, onEffectsVolume, onPlay, onInteract, onStandby, footage }) {
+export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxLives, musicVolume, effectsVolume,
+	onCount, onLives, onMusicVolume, onEffectsVolume, onPlay, onInteract, onStandby, footage }) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	root.innerHTML = `
@@ -392,6 +420,7 @@ export function MountMainMenu({ count, minCount, maxCount, musicVolume, effectsV
 					${Action("monster", "МОНСТР", "", "›")}
 					${Action("hunter", "ОХОТНИК", "", "›")}
 					${Range("hunter-count", "Охотников", minCount, maxCount)}
+					${Range("hunter-lives", "Жизней на охотника", minLives, maxLives)}
 					${Action("back", "НАЗАД", "", "‹")}
 				</div>
 				<div class="panel" data-panel="options" hidden>
@@ -495,11 +524,13 @@ export function MountMainMenu({ count, minCount, maxCount, musicVolume, effectsV
 		(panel.querySelector(`[data-action="${focusAction}"]`) ?? firstControl).focus();
 		find(".hint").textContent = name === "options"
 			? "[ TAB ] ВЫБОР   [ ← → ] ГРОМКОСТЬ   [ ESC ] НАЗАД"
-			: "[ ↑ ↓ ] ВЫБОР   [ ENTER ] ПОДТВЕРДИТЬ";
+			: name === "roles" ? "[ ↑ ↓ ] РОЛЬ   [ TAB ] ПАРАМЕТРЫ   [ ESC ] НАЗАД"
+				: "[ ↑ ↓ ] ВЫБОР   [ ENTER ] ПОДТВЕРДИТЬ";
 		SyncMotion();
 	}
 
 	BindRange(find("#hunter-count"), count, onCount);
+	BindRange(find("#hunter-lives"), lives, onLives);
 	BindRange(find("#music-volume"), musicVolume, onMusicVolume, "%");
 	BindRange(find("#effects-volume"), effectsVolume, onEffectsVolume, "%");
 	let previousAction = "start";

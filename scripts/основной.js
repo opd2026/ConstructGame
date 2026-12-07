@@ -156,9 +156,13 @@ function StartMenu(runtime)
 		count: HunterCount,
 		minCount: HunterCountMin,
 		maxCount: HunterCountMax,
+		lives: HunterLives,
+		minLives: HunterLivesMin,
+		maxLives: HunterLivesMax,
 		musicVolume: AudioChannels.music.volume,
 		effectsVolume: AudioChannels.effects.volume,
 		onCount: count => { HunterCount = count; },
+		onLives: lives => { HunterLives = lives; },
 		onMusicVolume: value => SetChannelVolume(AudioChannels.music, value),
 		onEffectsVolume: value => SetChannelVolume(AudioChannels.effects, value),
 		onInteract: EnableSound,
@@ -290,7 +294,10 @@ function SetupPopup(runtime)
 
 	ArenaHud?.remove();
 	const openPause = () => ShowPopup(runtime, "pause");
-	ArenaHud = MountArenaHud(openPause);
+	ArenaHud = MountArenaHud(openPause, {
+		full: runtime.assets.getProjectFileUrl("hud_life_full.png"),
+		empty: runtime.assets.getProjectFileUrl("hud_life_empty.png"),
+	});
 	function OnPauseShortcut(event)
 	{
 		if (event.key !== "Escape" || event.repeat || CloseRoundDialog || RoundResult) return;
@@ -378,6 +385,7 @@ function Tick(runtime)
 	const car = runtime.objects.car.getFirstInstance();
 	if (!car) return;
 
+	UpdateRespawns(runtime);
 	CheckMonsterWallContact(runtime, car);
 	if (Player && !Player.dead) Controls(runtime, Player);
 	if (!PlayerIsMonster) MoveMonster(runtime, car);
@@ -385,7 +393,6 @@ function Tick(runtime)
 	UpdateEnemyWheels(runtime);
 	ApplyPush(runtime);
 	CheckHits(runtime, car);
-	UpdateRespawns(runtime);
 	TickHunters(runtime);
 	UpdateGuns(runtime);
 	UpdateInvuln(runtime, car);
@@ -395,6 +402,7 @@ function Tick(runtime)
 	const winner = GetRoundWinner(runtime);
 	if (winner)
 	{
+		UpdateArenaHud(runtime);
 		FinishRound(runtime, winner);
 		return;
 	}
@@ -425,6 +433,7 @@ function CreateHealthBars(runtime)
 		bar.setAnimation("Animation 1");
 		bar.height = HpBarHeight - 4;
 		bar.owner = car;
+		car.healthBar = bar;
 		const monster = car === cars[0];
 		const frame = Bar.createInstance(car.layer.name, car.x, car.y - (monster ? HpBarOffset : 38));
 		frame.setAnimation("Animation 1");
@@ -486,19 +495,35 @@ function ApplyPush(runtime)
 	}
 }
 
-function Ram(runtime, enemy, speed)
+function DamageHunter(runtime, hunter, damage)
 {
-	enemy.hp = Math.max(0, enemy.hp - speed * RamDamage);
-
-	if (enemy.hp <= 0) KillHunter(runtime, enemy);   // взрыв, минус жизнь, респавн (или выбывание)
+	if (hunter.downed || hunter.dead || hunter.respawnProtection > 0 || hunter.shieldLeft > 0) return;
+	hunter.hp = Math.max(0, hunter.hp - damage);
+	if (hunter.hp <= 0) KillHunter(runtime, hunter);
 }
 
 function UpdateArenaHud(runtime)
 {
-	ArenaHud?.update({
+	if (!ArenaHud) return;
+	const hunters = runtime.objects.enemy.getAllInstances();
+	const waiting = hunters.filter(hunter => !hunter.dead && hunter.downed && hunter.lives > 0);
+	let respawnStatus = "";
+	if (PlayerIsMonster && waiting.length)
+		respawnStatus = `ВОЗВРАЩЕНИЕ ×${waiting.length} · ${Math.ceil(Math.min(...waiting.map(hunter => hunter.respawnIn)))} С`;
+	else if (!PlayerIsMonster && Player)
+	{
+		if (Player.lives === 0) respawnStatus = "ВЫ ВЫБЫЛИ";
+		else if (Player.downed) respawnStatus = `ВОЗВРАЩЕНИЕ ЧЕРЕЗ ${Math.ceil(Player.respawnIn)} С`;
+		else if (Player.respawnProtection > 0) respawnStatus = `ЗАЩИТА · ${Math.ceil(Player.respawnProtection)} С`;
+	}
+	ArenaHud.update({
 		timeLeft: Math.ceil(GameTimeLeft),
 		hunters: CountActiveHunters(runtime),
 		hunterTotal: HunterCount,
+		lives: PlayerIsMonster ? hunters.reduce((total, hunter) => total + hunter.lives, 0) : Player?.lives ?? 0,
+		livesTotal: HunterLives * (PlayerIsMonster ? HunterCount : 1),
+		teamLives: PlayerIsMonster,
+		respawnStatus,
 		currentEvent: CurrentEvent,
 		nextEvent: RoundResult ? "" : NextEvent,
 		eventTimeLeft: Math.ceil(EventTimeLeft),
@@ -1106,7 +1131,7 @@ function CheckHits(runtime, car)
 		enemy.pushX = Math.cos(angle) * pushSpeed;
 		enemy.pushY = Math.sin(angle) * pushSpeed;
 		if (Math.abs(car.wallSlide?.speed ?? drive.speed) >= RamMinSpeed && approach >= RamMinClosingSpeed && closingSpeed >= RamMinClosingSpeed)
-			Ram(runtime, enemy, closingSpeed);
+			DamageHunter(runtime, enemy, closingSpeed * RamDamage);
 	}
 	if (retention < 1)
 	{
@@ -1445,8 +1470,9 @@ function UpdateDarkness(runtime)
 			continue;
 		}
 
-		light.isVisible = isDark;
-		if (!isDark) continue;
+		light.isVisible = isDark && car.isVisible;
+		if (!light.isVisible) continue;
+		light.opacity = car.respawnProtection > 0 ? car.opacity : 1;
 
 		// фара стоит на машине и светит вперёд. HUD не двигается за камерой,
 		// поэтому место машины переводим из игрового мира в экранное
@@ -1583,7 +1609,8 @@ function RemoveObstacleSolid(obstacle)
 
 function DamageArenaObstacle(runtime, obstacle, vehicle, impactSpeed)
 {
-	if (obstacle.phase !== "intact" || impactSpeed <= RamMinSpeed || obstacle.contacts.has(vehicle)) return false;
+	if (vehicle.respawnProtection > 0 || obstacle.phase !== "intact" ||
+		impactSpeed <= RamMinSpeed || obstacle.contacts.has(vehicle)) return false;
 
 	obstacle.contacts.add(vehicle);
 	obstacle.hp = Math.max(0, obstacle.hp - (impactSpeed - RamMinSpeed) * 0.6);
@@ -1789,9 +1816,7 @@ function UpdateFire(runtime, car)
 	if (!car.downed && InFire(car)) DamageMonster(runtime, HPMax * damage);
 	for (const hunter of runtime.objects.enemy.instances())
 	{
-		if (hunter.downed || hunter.dead || ShieldLeft(car, hunter) > 0 || !InFire(hunter)) continue;
-		hunter.hp = Math.max(0, hunter.hp - EnemyMaxHp * damage);
-		if (hunter.hp <= 0) KillHunter(runtime, hunter);
+		if (InFire(hunter)) DamageHunter(runtime, hunter, EnemyMaxHp * damage);
 	}
 }
 
@@ -1816,33 +1841,23 @@ function RemoveFire()
 // ===================================================
 // ======= ПУЛ ОХОТНИКОВ, ЖИЗНИ (Lives), РЕСПАВН =====
 // ===================================================
-// Вставь этот блок целиком в main.js (например, перед блоком «Помощники»).
-//
-// Что делает:
-//  1. В главном меню выбирается число охотников (4–8).
-//  2. В начале раунда код берёт охотника с макета как образец и создаёт недостающих
-//     (пушка, колёса, полоска здоровья и фары им достаются от старого кода StartGame).
-//  3. У каждого охотника есть enemy.lives = HunterLives.
-//  4. hp <= 0 → lives уменьшается, играет взрыв, охотник пропадает на 2–3 секунды
-//     и возрождается в безопасной точке карты (или на краю арены).
-//  5. Когда lives доходит до 0, охотник выбывает насовсем (destroy). Старый CheckWin
-//     сам даёт победу, когда охотников не осталось, то есть жизни кончились у ВСЕХ.
 
 // ===== Настройки =====
 const HunterCountMin = 4;          // минимум охотников (меньше в меню не поставить)
 const HunterCountMax = 8;          // максимум охотников
 let HunterCount = HunterCountMin;  // выбор в меню (хранится между раундами)
 
-const HunterLives = 1;             // прототип ГДД: выбывание после уничтожения
+const HunterLivesMin = 1;
+const HunterLivesMax = 5;
+let HunterLives = 2;
 
-const RespawnMin = 2;              // через сколько секунд после взрыва возрождается: от
-const RespawnMax = 3;              //                                                  до
-const RespawnProtection = 1.5;     // секунд после возрождения Монстр не может его таранить
+const RespawnDelay = 5;
+const RespawnProtection = 3;
+const RespawnFadeTime = 0.8;
 const RespawnMargin = 150;         // случайные точки не ближе этого к краю арены
-const RespawnEdgeInset = 106;      // запасной вариант: точки на краю арены, отступ от края
-const RespawnMonsterDistance = 500;// не возрождаем ближе этого к Монстру
-const RespawnMateDistance = 250;   // ... и ближе этого к другим охотникам
-const RespawnTries = 40;           // сколько случайных точек пробуем, потом — край арены
+const RespawnMonsterDistance = 500;
+const RespawnMateDistance = 250;
+const RespawnTries = 40;
 
 // ===== Состояние =====
 let PoolKeep = [];      // охотники этого раунда
@@ -1871,7 +1886,6 @@ function StartHunterPool(runtime)
 	PoolSurplus = others.slice(HunterCount - 1);
 
 	// недостающих создаём из того же объекта
-	const monster = runtime.objects.car.getFirstInstance();
 	while (keep.length < HunterCount)
 	{
 		const hunter = Hunter.createInstance(template.layer.name, template.x, template.y);
@@ -1880,9 +1894,14 @@ function StartHunterPool(runtime)
 		hunter.angle = template.angle;
 
 		const spot = FindSafePoint(runtime, hunter, keep);
+		if (!spot)
+		{
+			hunter.destroy();
+			break;
+		}
 		hunter.x = spot.x;
 		hunter.y = spot.y;
-		if (monster) hunter.angle = AngleFromTo(hunter, monster);   // смотрит на Монстра
+		hunter.angle = spot.angle;
 
 		keep.push(hunter);
 	}
@@ -1892,6 +1911,7 @@ function StartHunterPool(runtime)
 		hunter.lives = HunterLives;
 		hunter.downed = false;     // true — взорван и ждёт возрождения
 		hunter.respawnIn = 0;
+		hunter.respawnProtection = 0;
 	}
 	PoolKeep = keep;
 }
@@ -1922,70 +1942,69 @@ function FindHunterTemplate(runtime, hunters)
 	return best;
 }
 
-// ===== Безопасная точка =====
-// Подальше от Монстра и других охотников, не в огне и не в стене.
-// Не нашлось — край арены (самая дальняя от Монстра точка без стены).
-// Охотник на время проверки двигается по кандидатам, в конце возвращается на место.
-function FindSafePoint(runtime, hunter, mates)
+function FindSafePoint(runtime, hunter, mates, preferHidden = false)
 {
 	const layout = runtime.layout;
 	const monster = runtime.objects.car.getFirstInstance();
+	const observer = preferHidden && Player && !Player.downed && !Player.dead ? Player : monster;
 	const walls = Instances(runtime, CFG.WallType);
-	const home = { x: hunter.x, y: hunter.y };
-
-	const touchesWall = (x, y) =>
-	{
-		hunter.x = x;
-		hunter.y = y;
-		return walls.some(w => hunter.testOverlap(w));
+	const home = { x: hunter.x, y: hunter.y, angle: hunter.angle };
+	const halfW = runtime.viewportWidth / layout.scale / 2;
+	const halfH = runtime.viewportHeight / layout.scale / 2;
+	const view = {
+		left: layout.scrollX - halfW, right: layout.scrollX + halfW,
+		top: layout.scrollY - halfH, bottom: layout.scrollY + halfH,
 	};
+	const otherCars = monster && !monster.dead && !monster.downed ? [monster, ...mates] : mates;
+	const left = RespawnMargin;
+	const right = layout.width - RespawnMargin;
+	const top = RespawnMargin;
+	const bottom = layout.height - RespawnMargin;
 
 	let result = null;
-
-	// 1. случайные точки по всей арене
-	for (let i = 0; i < RespawnTries && !result; i++)
+	let bestScore = -Infinity;
+	const consider = (x, y) =>
 	{
-		const p = {
-			x: Rand(RespawnMargin, layout.width - RespawnMargin),
-			y: Rand(RespawnMargin, layout.height - RespawnMargin)
-		};
-		if (monster && Distance(monster, p) < RespawnMonsterDistance) continue;
-		if (mates.some(m => Distance(m, p) < RespawnMateDistance)) continue;
-		if (InFire(p, 80)) continue;
-		if (touchesWall(p.x, p.y)) continue;
-		result = p;
-	}
+		const point = { x, y };
+		if (InFire(point, 80)) return false;
+		hunter.x = x;
+		hunter.y = y;
+		hunter.angle = monster && !monster.dead ? AngleFromTo(point, monster) : home.angle;
+		if (walls.some(wall => hunter.testOverlap(wall)) || otherCars.some(car => hunter.testOverlap(car)))
+			return false;
 
-	// 2. запасной вариант — край арены
-	if (!result)
+		const distance = observer ? Distance(observer, point) : 0;
+		const separated = (!observer || distance >= RespawnMonsterDistance) &&
+			mates.every(mate => Distance(mate, point) >= RespawnMateDistance);
+		const offscreen = preferHidden && !RectanglesOverlap(hunter.getBoundingBox(), view, 24);
+		const screened = preferHidden && !offscreen && observer && !HasLineOfSight(runtime, observer.x, observer.y, x, y);
+		const score = (offscreen ? 4 : screened ? 2 : 0) + (separated ? 1 : 0) +
+			distance / (Math.hypot(layout.width, layout.height) + 1);
+		if (score > bestScore)
+		{
+			bestScore = score;
+			result = { x, y, angle: hunter.angle };
+		}
+		return separated && (!preferHidden || offscreen);
+	};
+
+	let found = false;
+	for (let i = 0; i < RespawnTries && !found; i++)
+		found = consider(Rand(left, right), Rand(top, bottom));
+	if (!found)
 	{
-		const W = layout.width, H = layout.height, inset = RespawnEdgeInset;
-		const edge = [];
-		for (let i = 0; i <= 8; i++)
-		{
-			const t = i / 8;
-			edge.push({ x: inset + t * (W - 2 * inset), y: inset },
-			          { x: inset + t * (W - 2 * inset), y: H - inset },
-			          { x: inset,     y: inset + t * (H - 2 * inset) },
-			          { x: W - inset, y: inset + t * (H - 2 * inset) });
-		}
-
-		let bestDist = -1;
-		for (const p of edge)
-		{
-			if (touchesWall(p.x, p.y)) continue;
-			const d = monster ? Distance(monster, p) : 0;
-			if (d > bestDist) { result = p; bestDist = d; }
-		}
+		for (let row = 0; row <= 12; row++)
+			for (let column = 0; column <= 20; column++)
+				consider(left + (right - left) * column / 20, top + (bottom - top) * row / 12);
 	}
 
 	hunter.x = home.x;
 	hunter.y = home.y;
-	return result ?? home;
+	hunter.angle = home.angle;
+	return result;
 }
 
 // ===== Гибель охотника =====
-// Вызывается вместо enemy.destroy() (в Ram и UpdateFire), когда hp <= 0.
 function KillHunter(runtime, hunter)
 {
 	if (hunter.downed || hunter.dead) return;   // уже взрывается или ждёт возрождения
@@ -1996,10 +2015,9 @@ function KillHunter(runtime, hunter)
 
 	// сразу замираем: нет езды, столкновений, стрельбы и повторного урона
 	hunter.downed = true;
-	hunter.respawnIn = out ? 0 : Rand(RespawnMin, RespawnMax);
+	hunter.respawnIn = out ? 0 : RespawnDelay;
 	hunter.pushX = 0;
 	hunter.pushY = 0;
-	hunter.ramCooldown = 1e9;                   // пока он «мёртв», CheckHits не вызовет Ram (кулдаун не успевает кончиться)
 	SetHunterLogic(hunter, false);
 
 	// взрыв и обломки; когда взрыв доиграл — убираем машину с арены
@@ -2031,8 +2049,8 @@ function SetMachineVisible(runtime, machine, visible)
 	const gun = machine.gun;
 	if (gun && !gun.dead) gun.isVisible = visible;
 
-	for (const wheel of machine.wheels ?? [])
-		if (!wheel.dead) wheel.isVisible = visible;
+	for (const part of machine.children())
+		if (!part.dead) part.isVisible = visible;
 
 	for (const bar of runtime.objects.ПолоскаЗдоровья?.instances() ?? [])
 		if (bar.owner === machine)
@@ -2052,11 +2070,17 @@ function SetMachineVisible(runtime, machine, visible)
 				part.isVisible = visible;
 }
 
-// прячет или возвращает охотника целиком (используется при возрождении)
-function SetHunterActive(runtime, hunter, active)
+function SetHunterOpacity(hunter, opacity)
 {
-	SetHunterLogic(hunter, active);
-	SetMachineVisible(runtime, hunter, active);
+	hunter.opacity = opacity;
+	if (hunter.gun && !hunter.gun.dead) hunter.gun.opacity = opacity;
+	for (const part of hunter.children())
+		if (!part.dead) part.opacity = opacity;
+	if (hunter.healthBar && !hunter.healthBar.dead)
+	{
+		hunter.healthBar.opacity = opacity;
+		hunter.healthBar.frame.opacity = opacity;
+	}
 }
 
 // ===== Возрождение (каждый кадр из Tick) =====
@@ -2067,25 +2091,37 @@ function UpdateRespawns(runtime)
 
 	for (const hunter of Instances(runtime, CFG.HunterType))
 	{
-		if (!hunter.downed || hunter.dead || hunter.lives <= 0) continue;
-
-		hunter.respawnIn -= dt;
-		if (hunter.respawnIn <= 0) RespawnHunter(runtime, hunter);
+		if (hunter.dead || hunter.lives <= 0) continue;
+		if (hunter.downed)
+		{
+			hunter.respawnIn = Math.max(0, hunter.respawnIn - dt);
+			if (hunter.respawnIn <= 1e-6 && !RespawnHunter(runtime, hunter)) hunter.respawnIn = 0.25;
+		}
+		else if (hunter.respawnProtection > 0)
+		{
+			const remaining = hunter.respawnProtection - dt;
+			hunter.respawnProtection = remaining <= 1e-6 ? 0 : remaining;
+			const t = Math.min(1, (RespawnProtection - hunter.respawnProtection) / RespawnFadeTime);
+			const opacity = t * t * (3 - 2 * t);
+			if (hunter.opacity !== opacity) SetHunterOpacity(hunter, opacity);
+		}
 	}
 }
 
 function RespawnHunter(runtime, hunter)
 {
-	// сначала включаем, чтобы проверка стен в FindSafePoint работала
-	SetHunterActive(runtime, hunter, true);
-
+	// testOverlap учитывает включённые коллизии проверяемой машины.
+	SetHunterLogic(hunter, true);
 	const mates = Instances(runtime, CFG.HunterType).filter(h => h !== hunter && !h.downed && !h.dead);
-	const spot = FindSafePoint(runtime, hunter, mates);
+	const spot = FindSafePoint(runtime, hunter, mates, true);
+	if (!spot)
+	{
+		SetHunterLogic(hunter, false);
+		return false;
+	}
 	hunter.x = spot.x;
 	hunter.y = spot.y;
-
-	const monster = runtime.objects.car.getFirstInstance();
-	if (monster) hunter.angle = AngleFromTo(hunter, monster);
+	hunter.angle = spot.angle;
 	hunter.prevAngle = hunter.angle;   // чтобы колёса не дёрнулись от скачка угла
 	hunter.wheelTurn = 0;
 
@@ -2094,9 +2130,16 @@ function RespawnHunter(runtime, hunter)
 	hunter.pushX = 0;
 	hunter.pushY = 0;
 	hunter.ramContact = false;
-	hunter.ramCooldown = RespawnProtection;
+	hunter.ramCooldown = 0;
+	hunter.shieldLeft = 0;
+	hunter.respawnIn = 0;
+	hunter.respawnProtection = RespawnProtection;
+	SetHunterOpacity(hunter, 0);
+	SetMachineVisible(runtime, hunter, true);
 
+	VehicleNavigation.delete(hunter);
 	hunterState.delete(hunter);   // свежее состояние оружия и полный боезапас
+	return true;
 }
 
 // ===================================================
@@ -2818,7 +2861,7 @@ function TickHunters(runtime)
 
 	for (const hunter of Instances(runtime, CFG.HunterType))
 	{
-		if (hunter.downed || hunter.dead) continue;
+		if (hunter.downed || hunter.dead || hunter.respawnProtection > 0) continue;
 		const state = HunterData(hunter);
 		UpdateWeaponTimers(state, dt);
 		if (hunter === Player) UpdatePlayerWeapon(runtime, hunter, state);
