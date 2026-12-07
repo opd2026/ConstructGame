@@ -587,6 +587,16 @@ function MoveHunterWithVelocity(runtime, hunter, speed, vx, vy)
 	}
 
 	const slide = WallTangent(hunter, dx, dy);
+	const obstacle = ObstacleSolids.get(wall);
+	const impactSpeed = slide ? Math.abs(slide.x ? vy : vx) : Math.abs(speed);
+	if (obstacle && DamageArenaObstacle(runtime, obstacle, hunter, impactSpeed))
+	{
+		hunter.hunterSpeed = speed * (slide ? WallGlanceRetention : LightImpactSpeedRetained);
+		hunter.hunterMotionX = vx * LightImpactSpeedRetained;
+		hunter.hunterMotionY = vy * LightImpactSpeedRetained;
+		hunter.slidingWall = null;
+		return;
+	}
 	if (slide && !MoveVehicleInSteps(hunter, slide.x, slide.y))
 	{
 		hunter.hunterSpeed = hunter.slidingWall === wall ? speed : speed * WallGlanceRetention;
@@ -596,7 +606,7 @@ function MoveHunterWithVelocity(runtime, hunter, speed, vx, vy)
 		return;
 	}
 
-	hunter.hunterSpeed = TempWalls.includes(wall) ? speed * LightImpactSpeedRetained : 0;
+	hunter.hunterSpeed = obstacle ? speed * LightImpactSpeedRetained : 0;
 	hunter.hunterMotionX = hunter.hunterMotionY = 0;
 	hunter.slidingWall = null;
 	RecordWallBlock(runtime, hunter, speed);
@@ -1094,7 +1104,7 @@ const EventDuration = 12;
 const EventWarning = 3;      // за сколько секунд до смены предупреждаем
 
 const EVENT_DARK  = "Отключение света";
-const EVENT_WALLS = "Временные стены";
+const EVENT_WALLS = "Препятствия";
 const EVENT_FIRE  = "Опасные зоны";
 const EventList = [EVENT_DARK, EVENT_WALLS, EVENT_FIRE];
 
@@ -1114,7 +1124,8 @@ function ResetEvents()
 	CurrentEvent = "";
 	EventDurationLeft = 0;
 	NextEvent = PickEvent("");
-	TempWalls = [];
+	ArenaObstacles = [];
+	ObstacleSolids.clear();
 	FireZones = [];
 }
 
@@ -1155,6 +1166,7 @@ function UpdateArenaEffects(runtime, car)
 			CurrentEvent = "";
 		}
 	}
+	if (CurrentEvent === EVENT_WALLS) UpdateArenaObstacles(runtime);
 	if (CurrentEvent === EVENT_FIRE) UpdateFire(runtime, car);
 	UpdateDarkness(runtime);
 }
@@ -1168,8 +1180,8 @@ function StartEvent(runtime, name)
 	}
 	if (name === EVENT_WALLS)
 	{
-		SpawnTempWalls(runtime);
-		return TempWalls.length > 0;
+		SpawnArenaObstacles(runtime);
+		return ArenaObstacles.length > 0;
 	}
 	if (name === EVENT_FIRE)
 	{
@@ -1182,7 +1194,7 @@ function StartEvent(runtime, name)
 function StopEvent(runtime, name)
 {
 	if (name === EVENT_DARK)  DarkTarget = 0;             // свет плавно включается
-	if (name === EVENT_WALLS) RemoveTempWalls();
+	if (name === EVENT_WALLS) RemoveArenaObstacles();
 	if (name === EVENT_FIRE)  RemoveFire();
 }
 
@@ -1408,36 +1420,170 @@ function WorldToScreen(runtime, x, y)
 	};
 }
 
-// ===== Ивент «Временные стены» =====
-// На арене появляются оранжевые стены. Это обычные «wall»: они твёрдые,
-// закрывают обзор охотникам и останавливают лучи. Монстр ломает их тараном.
+// ===== Ивент «Препятствия» =====
+const ObstacleTypes = [
+	{ name: "Barrel", scale: 0.17, intact: [367, 587], broken: [415, 567], hp: 40 },
+	{ name: "Barrier", scale: 0.21, intact: [602, 358], broken: [602, 371], hp: 85 },
+	{ name: "Block", scale: 0.19, intact: [577, 380], broken: [595, 447], hp: 155 },
+];
+const ObstacleFadeTime = 1;
+const ObstacleWallGap = 52;
+const ObstacleCarGap = 125;
+let ArenaObstacles = [];
+const ObstacleSolids = new Map();
 
-const TempWallCount = 6;      // сколько стен появляется
-const TempWallLength = 220;   // длина стены
-const TempWallThick = 40;     // толщина стены
-
-let TempWalls = [];           // стены, которые сейчас стоят
-
-function SpawnTempWalls(runtime)
+function RectanglesOverlap(a, b, gap = 0)
 {
-	for (let i = 0; i < TempWallCount; i++)
+	return a.left < b.right + gap && a.right > b.left - gap &&
+		a.top < b.bottom + gap && a.bottom > b.top - gap;
+}
+
+function FindObstaclePosition(runtime, width, height, wallBounds, carBounds)
+{
+	const halfWidth = width / 2;
+	const halfHeight = height / 2;
+	const left = EventMargin + halfWidth;
+	const right = runtime.layout.width - EventMargin - halfWidth;
+	const top = EventMargin + halfHeight;
+	const bottom = runtime.layout.height - EventMargin - halfHeight;
+	if (right <= left || bottom <= top) return null;
+
+	for (let attempt = 0; attempt < 40; attempt++)
 	{
-		const point = RandomFreePoint(runtime);
+		const x = Rand(left, right);
+		const y = Rand(top, bottom);
+		const bounds = { left: x - halfWidth, right: x + halfWidth, top: y - halfHeight, bottom: y + halfHeight };
+		if (wallBounds.some(wall => RectanglesOverlap(bounds, wall, ObstacleWallGap))) continue;
+		if (carBounds.some(car => RectanglesOverlap(bounds, car, ObstacleCarGap))) continue;
+		if (ArenaObstacles.some(obstacle => RectanglesOverlap(bounds, obstacle.bounds, ObstacleWallGap))) continue;
+		return { x, y, bounds };
+	}
+	return null;
+}
+
+function SpawnArenaObstacles(runtime)
+{
+	const type = runtime.objects.ArenaObstacle;
+	if (!type) return;
+	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()];
+	const carBounds = cars.filter(car => car && !car.dead && !car.downed).map(car => car.getBoundingBox());
+	const wallBounds = Instances(runtime, CFG.WallType).map(wall => wall.getBoundingBox());
+	const pool = [...ObstacleTypes, ...ObstacleTypes];
+	while (pool.length)
+	{
+		const [model] = pool.splice(RandInt(0, pool.length - 1), 1);
+		const rotated = Math.random() < 0.5;
+		const [visualWidth, visualHeight] = model.intact.map(size => size * model.scale);
+		const maxWidth = Math.max(model.intact[0], model.broken[0]) * model.scale;
+		const maxHeight = Math.max(model.intact[1], model.broken[1]) * model.scale;
+		const point = FindObstaclePosition(runtime, rotated ? maxHeight : maxWidth, rotated ? maxWidth : maxHeight, wallBounds, carBounds);
 		if (!point) continue;
 
-		// стена лежит или стоит — случайно
-		const flat = Math.random() < 0.5;
-		const width  = flat ? TempWallLength : TempWallThick;
-		const height = flat ? TempWallThick : TempWallLength;
+		const sprite = type.createInstance("Слой 0", point.x, point.y);
+		sprite.setAnimation(model.name + "Intact");
+		sprite.width = visualWidth;
+		sprite.height = visualHeight;
+		sprite.angle = rotated ? Math.PI / 2 : 0;
+		sprite.opacity = 0;
+		sprite.isVisible = true;
+		sprite.isCollisionEnabled = true;
 
-		// у «wall» точка привязки — левый верхний угол, поэтому сдвигаем на половину размера
-		const wall = runtime.objects.wall.createInstance("Слой 0", point.x - width / 2, point.y - height / 2);
-		wall.width = width;
-		wall.height = height;
-		wall.angle = 0;
-		wall.colorRgb = [1, 0.6, 0.2];   // оранжевая — чтобы отличать от обычных стен
-		TempWalls.push(wall);
+		// Стандартный Solid остаётся доступен навигации, машинам и проверке попаданий.
+		const width = (rotated ? visualHeight : visualWidth) * 0.88;
+		const height = (rotated ? visualWidth : visualHeight) * 0.88;
+		const solid = runtime.objects.wall.createInstance("Слой 0", point.x - width / 2, point.y - height / 2);
+		solid.width = width;
+		solid.height = height;
+		solid.angle = 0;
+		solid.isVisible = false;
+		const obstacle = { ...point, model, hp: model.hp, sprite, solid, phase: "intact", contacts: new Set() };
+		ObstacleSolids.set(solid, obstacle);
+		ArenaObstacles.push(obstacle);
 	}
+}
+
+function RemoveObstacleSolid(obstacle)
+{
+	const solid = obstacle.solid;
+	if (!solid) return;
+	ObstacleSolids.delete(solid);
+	solid.isCollisionEnabled = false;
+	solid.destroy();
+	obstacle.solid = null;
+}
+
+function DamageArenaObstacle(runtime, obstacle, vehicle, impactSpeed)
+{
+	if (obstacle.phase !== "intact" || impactSpeed <= RamMinSpeed || obstacle.contacts.has(vehicle)) return false;
+
+	obstacle.contacts.add(vehicle);
+	obstacle.hp = Math.max(0, obstacle.hp - (impactSpeed - RamMinSpeed) * 0.6);
+	if (obstacle.hp > 0) return false;
+
+	obstacle.phase = "breaking";
+	RemoveObstacleSolid(obstacle);
+	PlayClip("explosion.mp3", 0.3);
+	SpawnExplosion(runtime, obstacle.x, obstacle.y, obstacle.sprite.layer.name, () => {
+		if (obstacle.phase !== "breaking") return;
+		const { model, sprite } = obstacle;
+		sprite.setAnimation(model.name + "Broken");
+		sprite.width = model.broken[0] * model.scale;
+		sprite.height = model.broken[1] * model.scale;
+		sprite.moveToBottom();
+		obstacle.phase = "broken";
+	}, Math.max(obstacle.sprite.width, obstacle.sprite.height) * 1.6);
+	return true;
+}
+
+function UpdateArenaObstacles(runtime)
+{
+	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()]
+		.filter(car => car && !car.dead && !car.downed);
+	const elapsed = EventDuration - EventDurationLeft;
+	const fadeIn = Math.min(1, elapsed / ObstacleFadeTime);
+	const fadeOut = Math.min(1, EventDurationLeft / ObstacleFadeTime);
+	const visibility = Math.min(fadeIn, fadeOut);
+	const pulse = (0.5 + 0.5 * Math.sin(visibility * Math.PI * 4)) * (1 - visibility);
+
+	for (const obstacle of ArenaObstacles)
+	{
+		obstacle.sprite.opacity = visibility === 1 ? 1 : visibility * (1 - pulse * 0.45);
+		for (const car of obstacle.contacts)
+		{
+			const gap = obstacle.phase === "intact" ? 32 : 8;
+			if (car.dead || car.downed || !RectanglesOverlap(obstacle.bounds, car.getBoundingBox(), gap))
+				obstacle.contacts.delete(car);
+		}
+		if (obstacle.phase !== "broken") continue;
+		for (const car of cars)
+		{
+			if (obstacle.contacts.has(car) || !car.testOverlap(obstacle.sprite)) continue;
+			obstacle.contacts.add(car);
+			const drive = car.behaviors.Машина;
+			if (drive)
+			{
+				drive.speed *= LightImpactSpeedRetained;
+				if (car.wallSlide) car.wallSlide.speed *= LightImpactSpeedRetained;
+			}
+			else
+			{
+				car.hunterSpeed = (car.hunterSpeed ?? 0) * LightImpactSpeedRetained;
+				car.hunterMotionX = (car.hunterMotionX ?? 0) * LightImpactSpeedRetained;
+				car.hunterMotionY = (car.hunterMotionY ?? 0) * LightImpactSpeedRetained;
+			}
+		}
+	}
+}
+
+function RemoveArenaObstacles()
+{
+	for (const obstacle of ArenaObstacles)
+	{
+		obstacle.phase = "removed";
+		RemoveObstacleSolid(obstacle);
+		obstacle.sprite.destroy();
+	}
+	ArenaObstacles = [];
 }
 
 // Car разворачивает вектор при контакте с Solid. Касательную проходим до этого вручную.
@@ -1469,10 +1615,9 @@ function CheckMonsterWallContact(runtime, car)
 
 	const tangent = WallTangent(car, dx * 2, dy * 2);
 	const impactSpeed = tangent ? Math.abs(tangent.x ? vy : vx) : Math.abs(speed);
-	if (TempWalls.includes(wall) && impactSpeed > RamMinSpeed)
+	const obstacle = ObstacleSolids.get(wall);
+	if (obstacle && DamageArenaObstacle(runtime, obstacle, car, impactSpeed))
 	{
-		TempWalls = TempWalls.filter(candidate => candidate !== wall);
-		wall.destroy();
 		drive.speed = speed * (tangent ? WallGlanceRetention : LightImpactSpeedRetained);
 		car.wallSlide = null;
 		return;
@@ -1490,17 +1635,10 @@ function CheckMonsterWallContact(runtime, car)
 	}
 
 	car.wallSlide = null;
-	if (TempWalls.includes(wall))
+	if (obstacle)
 		drive.speed = speed * LightImpactSpeedRetained;
 	else drive.stop();
 	RecordWallBlock(runtime, car, speed);
-}
-
-// ивент закончился — стены исчезают
-function RemoveTempWalls()
-{
-	for (const wall of TempWalls) wall.destroy();
-	TempWalls = [];
 }
 
 // ===== Ивент «Опасные зоны» =====
@@ -1958,7 +2096,7 @@ function PlayDeathFx(runtime, machine, isMonster, onHide)
 	SpawnExplosion(runtime, x, y, layerName, onHide);
 }
 
-function SpawnExplosion(runtime, x, y, layerName, onHide)
+function SpawnExplosion(runtime, x, y, layerName, onHide, size = FX.ExplosionSize)
 {
 	const type = GetFxType(runtime, FX.ExplosionType);
 	let boom = null;
@@ -1973,9 +2111,9 @@ function SpawnExplosion(runtime, x, y, layerName, onHide)
 		boom.animationFrame = 0;
 		frames = boom.animationFrameCount || frames;
 
-		if (FX.ExplosionSize > 0)
+		if (size > 0)
 		{
-			const k = FX.ExplosionSize / (Math.max(boom.width, boom.height) || FX.ExplosionSize);
+			const k = size / (Math.max(boom.width, boom.height) || size);
 			boom.width *= k;
 			boom.height *= k;
 		}

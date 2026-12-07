@@ -7,6 +7,36 @@
 			"subLayers": [],
 			"instances": [
 				{
+					"type": "ArenaObstacle",
+					"properties": {
+						"initially-visible": false,
+						"initial-animation": "BarrelIntact",
+						"initial-frame": 0,
+						"enable-collisions": false,
+						"live-preview": false
+					},
+					"uid": 78,
+					"sid": 540518258205820,
+					"tags": "",
+					"instanceVariables": {},
+					"behaviors": {},
+					"showing": true,
+					"locked": false,
+					"world": {
+						"x": -200,
+						"y": -200,
+						"width": 70,
+						"height": 112,
+						"originX": 0.5,
+						"originY": 0.5,
+						"color": [
+							1,
+							1,
+							1
+						]
+					}
+				},
+				{
 					"type": "КолесоВрагаСтатик",
 					"properties": {
 						"initially-visible": true,
