@@ -7,8 +7,8 @@ let LaserHitCooldown = 0;
 let HP = HPMax;      // сколько жизней осталось
 let RoundResult = null;
 let Invuln = 0;     // секунд неуязвимости после удара
-const ZoomStart = 1.6;    // приближение на старте и при стоянии (больше = ближе)
-const ZoomMin = 1.0;      // отдаление на максимальной скорости (меньше = дальше)
+const ZoomStart = 1.45;
+const ZoomMin = 0.78;
 let CamZoom = ZoomStart;  // текущий масштаб камеры
 const SpeedMax = 600;     // скорость, при которой отдаление максимальное
 const ZoomSmooth = 4;     // плавность: больше = резче реакция
@@ -58,6 +58,36 @@ const HpBarOffset = 60;   // на сколько выше центра маши�
 // ===== Имена макетов =====
 const MENU_LAYOUT = "Меню";
 const GAME_LAYOUT = "Макет 1";
+// Тип укрытия и его прямоугольник: x, y, ширина, высота.
+const ArenaLayouts = [
+	// Перекрёсток: прямые линии через центр и обход по внешнему кольцу.
+	[
+		["wall", 540, 344, 300, 48], ["Barrier", 1464, 348, 160, 46],
+		["Container", 1780, 536, 112, 112], ["block", 412, 648, 128, 64],
+		["wall", 1464, 904, 300, 48], ["Barrier", 680, 908, 160, 46],
+	],
+	// Шикана: три поперечных укрытия разбивают прямую погоню.
+	[
+		["Barrier", 500, 475, 46, 160], ["wall", 760, 288, 48, 320],
+		["wall", 1480, 688, 48, 320], ["Container", 1780, 500, 112, 112],
+		["block", 910, 896, 128, 64], ["Barrier", 1264, 332, 160, 46],
+		["Container", 500, 890, 112, 112],
+	],
+	// Прямые: длинные линии разгона и выходы через края.
+	[
+		["wall", 380, 355, 748, 48], ["wall", 1180, 893, 744, 48],
+		["Container", 1340, 323, 112, 112], ["Container", 800, 861, 112, 112],
+		["Barrier", 500, 716, 160, 46], ["block", 1676, 524, 128, 64],
+	],
+	// Два угла: можно разорвать линию огня и выехать с другой стороны.
+	[
+		["wall", 476, 528, 288, 48], ["wall", 476, 576, 48, 240], ["Container", 764, 496, 112, 112],
+		["wall", 1540, 720, 288, 48], ["wall", 1780, 480, 48, 240], ["block", 1476, 712, 64, 64],
+		["Barrier", 1080, 320, 160, 46], ["Barrier", 1064, 940, 160, 46],
+	],
+];
+let PreviousArenaLayout = -1;
+let ArenaViewBounds;
 
 // ===== Запуск =====
 runOnStartup(async runtime =>
@@ -164,8 +194,11 @@ function StartGame(runtime)
 	BoostLocked = false;
 
 	ResetEvents();
+	BuildArenaCover(runtime);
+	ArenaViewBounds = runtime.objects.ArenaExterior.getFirstInstance().getBoundingBox();
 	NavigationGrids.clear();
 	HunterFormationAt = 0;
+	GunLocal = LearnGunPlacement(runtime);
 	StartHunterPool(runtime);   // набираем стаю охотников (4–8) и выдаём им жизни
 
 	for (const enemy of runtime.objects.enemy.instances())
@@ -200,6 +233,43 @@ function StartGame(runtime)
 	UpdateHealthBars(runtime);
 	UpdateArenaHud(runtime);
 	FinishChannelTransition();
+}
+
+function BuildArenaCover(runtime)
+{
+	const candidates = ArenaLayouts.filter((_, index) => index !== PreviousArenaLayout);
+	const layout = candidates[RandInt(0, candidates.length - 1)];
+	PreviousArenaLayout = ArenaLayouts.indexOf(layout);
+	const mirror = Math.random() < 0.5;
+
+	for (const [model, left, y, width, height] of layout)
+	{
+		const x = mirror ? runtime.layout.width - left - width : left;
+		const verticalWall = model === "wall" && height > width;
+		const solid = runtime.objects.wall.createInstance("Слой 0", verticalWall ? x + width : x, y);
+		solid.width = verticalWall ? height : width;
+		solid.height = verticalWall ? width : height;
+		solid.angle = verticalWall ? Math.PI / 2 : 0;
+		solid.isVisible = model === "wall";
+		if (model === "wall") continue;
+
+		if (model === "block")
+		{
+			const block = runtime.objects.ArenaCover.createInstance("Декорации арены", x, y);
+			block.width = width;
+			block.height = height;
+			block.isVisible = true;
+			continue;
+		}
+
+		const vertical = height > width;
+		const prop = runtime.objects.ArenaProp.createInstance("Декорации арены", x + width / 2, y + height / 2);
+		prop.setAnimation(model);
+		prop.width = vertical ? height : width;
+		prop.height = vertical ? width : height;
+		prop.angle = vertical ? Math.PI / 2 : 0;
+		prop.isVisible = true;
+	}
 }
 
 let ArenaHud;
@@ -269,10 +339,10 @@ function UpdateCamera(runtime, car)
 	const t = Math.min(speed / SpeedMax, 1);                  // 0..1
 	let target = ZoomStart + (ZoomMin - ZoomStart) * t;       // целевой масштаб
 
-	// нельзя отдаляться так, чтобы было видно пустоту за краями макета
+	// Камера видит декорации за стенами, но останавливается до края изображения.
 	const layout = runtime.layout;
-	const fitScale = Math.max(runtime.viewportWidth / layout.width,
-	                          runtime.viewportHeight / layout.height);
+	const { left, top, right, bottom } = ArenaViewBounds;
+	const fitScale = Math.max(runtime.viewportWidth / (right - left), runtime.viewportHeight / (bottom - top));
 	target = Math.max(target, fitScale);
 
 	// плавно тянем текущий масштаб к целевому
@@ -281,11 +351,10 @@ function UpdateCamera(runtime, car)
 
 	layout.scale = CamZoom;
 
-	// держим камеру внутри макета
 	const halfW = runtime.viewportWidth  / CamZoom / 2;
 	const halfH = runtime.viewportHeight / CamZoom / 2;
-	const x = Math.min(Math.max(car.x, halfW), layout.width  - halfW);
-	const y = Math.min(Math.max(car.y, halfH), layout.height - halfH);
+	const x = Math.min(Math.max(car.x, left + halfW), right - halfW);
+	const y = Math.min(Math.max(car.y, top + halfH), bottom - halfH);
 	layout.scrollTo(x, y);
 }
 
@@ -1429,15 +1498,33 @@ function FindArenaEventPosition(runtime, width, height, fixedBounds, carBounds, 
 	const bottom = runtime.layout.height - EventMargin - halfHeight;
 	if (right <= left || bottom <= top) return null;
 
+	const tryPosition = (x, y) =>
+	{
+		const bounds = { left: x - halfWidth, right: x + halfWidth, top: y - halfHeight, bottom: y + halfHeight };
+		if (fixedBounds.some(item => RectanglesOverlap(bounds, item, ArenaEventObjectGap))) return null;
+		if (carBounds.some(car => RectanglesOverlap(bounds, car, ArenaEventVehicleGap))) return null;
+		if (occupiedBounds.some(item => RectanglesOverlap(bounds, item, ArenaEventObjectGap))) return null;
+		return { x, y, bounds };
+	};
 	for (let attempt = 0; attempt < 40; attempt++)
 	{
-		const x = Rand(left, right);
-		const y = Rand(top, bottom);
-		const bounds = { left: x - halfWidth, right: x + halfWidth, top: y - halfHeight, bottom: y + halfHeight };
-		if (fixedBounds.some(item => RectanglesOverlap(bounds, item, ArenaEventObjectGap))) continue;
-		if (carBounds.some(car => RectanglesOverlap(bounds, car, ArenaEventVehicleGap))) continue;
-		if (occupiedBounds.some(item => RectanglesOverlap(bounds, item, ArenaEventObjectGap))) continue;
-		return { x, y, bounds };
+		const point = tryPosition(Rand(left, right), Rand(top, bottom));
+		if (point) return point;
+	}
+
+	// На плотных схемах случайные попытки могут пропустить свободный участок.
+	const step = 32;
+	const columns = Math.ceil((right - left) / step) + 1;
+	const rows = Math.ceil((bottom - top) / step) + 1;
+	const count = columns * rows;
+	const start = RandInt(0, count - 1);
+	for (let offset = 0; offset < count; offset++)
+	{
+		const index = (start + offset) % count;
+		const x = left + (right - left) * (index % columns) / (columns - 1);
+		const y = top + (bottom - top) * Math.floor(index / columns) / (rows - 1);
+		const point = tryPosition(x, y);
+		if (point) return point;
 	}
 	return null;
 }
@@ -1752,7 +1839,7 @@ const RespawnMin = 2;              // через сколько секунд п�
 const RespawnMax = 3;              //                                                  до
 const RespawnProtection = 1.5;     // секунд после возрождения Монстр не может его таранить
 const RespawnMargin = 150;         // случайные точки не ближе этого к краю арены
-const RespawnEdgeInset = 80;       // запасной вариант: точки на краю арены, отступ от края
+const RespawnEdgeInset = 106;      // запасной вариант: точки на краю арены, отступ от края
 const RespawnMonsterDistance = 500;// не возрождаем ближе этого к Монстру
 const RespawnMateDistance = 250;   // ... и ближе этого к другим охотникам
 const RespawnTries = 40;           // сколько случайных точек пробуем, потом — край арены
@@ -2606,16 +2693,17 @@ function MonsterData(m)
 
 // ===== Пушка, прикреплённая к охотнику =====
 // Работает как поведение Pin, только в коде: на макете можно положить один спрайт «railgun»
-// (он нужен как образец размера и сам удаляется), а у каждого охотника появится своя пушка.
+// (он задаёт размер и точку крепления), а у каждого охотника появится своя пушка.
 
 // где пушка стоит относительно охотника, в системе координат машины: x — вперёд, y — вбок.
-// Заполняется в CreateGuns по образцу пушки на макете
+// Заполняется до появления дополнительных охотников.
 let GunLocal = { x: 0, y: 0 };
 
 // по образцу пушки на макете считает, где она стоит относительно ближайшего охотника.
 // Нет образца или он лежит далеко от машин — (0, 0)
-function LearnGunPlacement(runtime, sample)
+function LearnGunPlacement(runtime)
 {
+	const sample = runtime.objects[CFG.GunType]?.getFirstInstance();
 	if (!sample) return { x: 0, y: 0 };
 
 	let nearest = null;
@@ -2625,14 +2713,17 @@ function LearnGunPlacement(runtime, sample)
 		const d = Distance(sample, e);
 		if (d < best) { best = d; nearest = e; }
 	}
-	if (!nearest || best > Math.max(nearest.width, nearest.height)) return { x: 0, y: 0 };
+	if (!nearest) return { x: 0, y: 0 };
 
 	// смещение пушки от машины переводим в систему координат машины (поворачиваем на -angle)
 	const dx = sample.x - nearest.x;
 	const dy = sample.y - nearest.y;
 	const c = Math.cos(nearest.angle);
 	const s = Math.sin(nearest.angle);
-	return { x: dx * c + dy * s, y: -dx * s + dy * c };
+	const x = dx * c + dy * s;
+	const y = -dx * s + dy * c;
+	if (Math.abs(x) > nearest.width / 2 || Math.abs(y) > nearest.height / 2) return { x: 0, y: 0 };
+	return { x, y };
 }
 
 // точка, где стоит пушка охотника: так же, как на макете, и с учётом поворота машины
@@ -2658,7 +2749,6 @@ function CreateGuns(runtime)
 	const sample = Gun.getFirstInstance();
 	const w = sample?.width;
 	const h = sample?.height;
-	GunLocal = LearnGunPlacement(runtime, sample);   // где пушка стоит на машине на макете
 	for (const old of Gun.getAllInstances()) old.destroy();
 
 	for (const enemy of runtime.objects.enemy.instances())

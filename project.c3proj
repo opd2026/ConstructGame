@@ -134,7 +134,11 @@
 			"debris_bumper_monster",
 			"debris_door_monster",
 			"debris_gear",
-			"ШкалаГромкости"
+			"ШкалаГромкости",
+			"ArenaExterior",
+			"ArenaFloor",
+			"ArenaCover",
+			"ArenaProp"
 		],
 		"subfolders": []
 	},
