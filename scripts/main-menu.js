@@ -79,6 +79,7 @@ h1 canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
 	background:color-mix(in srgb,var(--accent) 15%,#070a11);
 	box-shadow:0 0 .8rem color-mix(in srgb,var(--accent) 36%,transparent); }
 [data-panel="options"] { width:min(100%,24rem); }
+[data-panel="roles"] { gap:.65rem; }
 [data-panel="options"] .action { --accent:var(--pink); }
 [data-panel="options"] .legend { color:var(--pink); letter-spacing:.16em; }
 .range-field { --range-accent:var(--cyan); display:grid; grid-template-columns:1fr auto;
@@ -140,13 +141,29 @@ const RoundDialogStyles = `
 .round-dialog::backdrop { background:#020407c9; }
 .round-dialog[data-state="victory"] { --round-accent:var(--pink); }
 .round-dialog[data-state="defeat"] { --round-accent:var(--red); }
+.round-dialog:not([data-state="pause"]) { inset:auto 0 clamp(.6rem,4dvh,2rem); margin:0 auto;
+	inline-size:min(25rem,calc(100% - 1.2rem)); padding:.95rem 1.2rem;
+	background:#090d15ed; }
+.round-dialog:not([data-state="pause"])::backdrop {
+	background:linear-gradient(#02040718 35%,#02040799 100%); }
 .round-dialog .kicker { color:var(--round-accent); font-size:.75rem; }
 .round-dialog h2 { margin:.4rem 0; font-size:clamp(1.65rem,7vw,2.8rem);
 	line-height:1.05; text-shadow:-2px 0 color-mix(in srgb,var(--round-accent) 55%,transparent); }
 .round-dialog p { color:var(--dim); }
 .round-actions { display:grid; gap:.75rem; margin:1.5rem auto 0; max-inline-size:20rem; }
 .round-actions .action { --accent:var(--round-accent); }
-.round-actions .action[data-action="menu"]:not(:only-child) { --accent:var(--pink); }
+.round-dialog[data-state="pause"] .action[data-action="menu"] { --accent:var(--pink); }
+.round-dialog:not([data-state="pause"]) .round-actions { gap:.45rem; margin-top:.8rem; }
+.round-dialog:not([data-state="pause"]) .face { min-height:2.6rem; }
+.round-background { justify-self:center; border-color:transparent; min-height:2rem;
+	padding:.25rem .5rem; color:var(--dim); background:transparent; }
+.round-background:hover { color:#f4f7f8; }
+@media (prefers-reduced-motion:no-preference) {
+	.round-dialog:not([data-state="pause"]) { animation:result-in .55s ease-out both; }
+	.round-dialog:not([data-state="pause"])::backdrop { animation:result-backdrop .55s ease-out both; }
+}
+@keyframes result-in { from { opacity:0; transform:translateY(.55rem); } }
+@keyframes result-backdrop { from { opacity:0; } }
 `;
 
 const RoundDialogText = {
@@ -169,6 +186,16 @@ const ArenaHudStyles = `
 	font-weight:700; font-variant-numeric:tabular-nums; }
 .hud-hunters { grid-column:1/-1; color:var(--dim); }
 .hud-hunters b { color:#f4f7f8; }
+.hud-lives { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between;
+	gap:.45rem; border-top:1px solid #4fe8ee33; padding-top:.25rem; }
+.hud-life-count { display:flex; align-items:center; gap:.2rem; color:var(--cyan);
+	font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hud-life-count img { width:1.25rem; height:1.25rem; object-fit:contain; }
+.hud-respawn { grid-column:1/-1; color:#ffc45b; font-variant-numeric:tabular-nums; margin:0; }
+.hud-ammo { grid-column:1/-1; display:flex; align-items:baseline; justify-content:space-between;
+	gap:.4rem; padding-top:.25rem; border-top:1px solid #4fe8ee33; }
+.hud-ammo b { color:var(--cyan); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hud-ammo[data-empty] b { color:#ffc45b; }
 .hud-pause { min-height:2rem; padding:.25rem .55rem; pointer-events:auto;
 	border-color:var(--cyan); color:#f4f7f8; background:#0c1a24; }
 .hud-pause:hover,.hud-pause:focus-visible { background:#102b34; box-shadow:0 0 .65rem #4fe8ee55; }
@@ -200,7 +227,7 @@ const ArenaHudStyles = `
 }
 `;
 
-export function MountArenaHud(onPause) {
+export function MountArenaHud(onPause, lifeIcons) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	root.innerHTML = `
@@ -210,6 +237,12 @@ export function MountArenaHud(onPause) {
 				<div><p class="hud-label">РАУНД</p><time class="hud-time"></time></div>
 				<button type="button" class="hud-pause" title="Пауза (Esc)">Ⅱ ПАУЗА</button>
 				<div class="hud-hunters">Охотники <b></b></div>
+				<div class="hud-lives">
+					<span class="hud-label"></span>
+					<div class="hud-life-count"><img alt=""><img alt="" hidden><b></b></div>
+				</div>
+				<p class="hud-label hud-respawn" hidden></p>
+				<div class="hud-ammo" hidden><span class="hud-label">БОЕЗАПАС</span><b></b></div>
 			</div>
 			<div class="hud-panel hud-event">
 				<p class="hud-event-current" hidden></p>
@@ -224,6 +257,16 @@ export function MountArenaHud(onPause) {
 	const find = selector => root.querySelector(selector);
 	const clock = find(".hud-time");
 	const hunterCount = find(".hud-hunters b");
+	const livesLabel = find(".hud-lives .hud-label");
+	const livesCount = find(".hud-life-count b");
+	const [fullLife, emptyLife] = root.querySelectorAll(".hud-life-count img");
+	Promise.all([lifeIcons.full, lifeIcons.empty]).then(([full, empty]) => {
+		fullLife.src = full;
+		emptyLife.src = empty;
+	}).catch(error => console.warn("Life icons unavailable", error));
+	const respawn = find(".hud-respawn");
+	const ammoRow = find(".hud-ammo");
+	const ammoCount = find(".hud-ammo b");
 	const event = find(".hud-event");
 	const activeEvent = find(".hud-event-current");
 	const countdown = find(".hud-event-countdown");
@@ -239,19 +282,31 @@ export function MountArenaHud(onPause) {
 	}
 
 	return {
-		update({ timeLeft, hunters, currentEvent, nextEvent, eventTimeLeft, warning, boostCharge, recovering }) {
+		update({ timeLeft, hunters, hunterTotal, lives, livesTotal, teamLives, respawnStatus, currentEvent, nextEvent,
+			eventTimeLeft, warning, boostCharge, recovering, ammo, ammoCapacity }) {
 			const minutes = String(Math.floor(timeLeft / 60)).padStart(2, "0");
 			const seconds = String(timeLeft % 60).padStart(2, "0");
 			SetText(clock, `${minutes}:${seconds}`);
-			SetText(hunterCount, String(hunters));
+			SetText(hunterCount, hunters + " / " + hunterTotal);
+			SetText(livesLabel, teamLives ? "ЖИЗНИ ОХОТНИКОВ" : "ЖИЗНИ");
+			SetText(livesCount, lives + " / " + livesTotal);
+			fullLife.hidden = lives === 0;
+			emptyLife.hidden = lives > 0;
+			respawn.hidden = !respawnStatus;
+			SetText(respawn, respawnStatus);
+			ammoRow.hidden = ammo === null;
+			ammoRow.toggleAttribute("data-empty", ammo === 0);
+			if (ammo !== null) SetText(ammoCount, ammo + " / " + ammoCapacity);
+			event.hidden = !currentEvent && !nextEvent;
 			activeEvent.hidden = !currentEvent;
 			SetText(activeEvent, currentEvent);
 			event.toggleAttribute("data-warning", warning);
 			SetText(countdown, `СБОЙ СИГНАЛА ЧЕРЕЗ ${String(eventTimeLeft).padStart(2, "0")} С`);
 			SetText(upcoming, nextEvent);
+			boost.hidden = boostCharge === null;
 			boost.toggleAttribute("data-recovering", recovering);
 			SetText(boostStatus, recovering ? "Восстановление" : "");
-			if (boostBar.value !== boostCharge) boostBar.value = boostCharge;
+			if (boostCharge !== null && boostBar.value !== boostCharge) boostBar.value = boostCharge;
 		},
 		remove: () => host.remove(),
 	};
@@ -302,25 +357,33 @@ export function MountChannelTransition(switchLayout) {
 	};
 }
 
-export function MountRoundDialog({ state, timedOut = false, onResume, onMenu }) {
+export function MountRoundDialog({ state, result = null, onResume, onMenu, backgroundPaused, onToggleBackground }) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	const [caption, title, message] = RoundDialogText[state];
 	const canResume = state === "pause";
+	const winner = result?.winner === "monster" ? "Победил Монстр." : "Победили Охотники.";
+	const summary = result ? (result.timedOut ? "Время раунда вышло. " : "") + winner : message;
 	root.innerHTML = `
 		<style>${Styles}${RoundDialogStyles}</style>
 		<dialog class="round-dialog" data-state="${state}" aria-labelledby="round-title" aria-describedby="round-message">
 			<div class="kicker">${caption}</div>
 			<h2 id="round-title">${title}</h2>
-			<p id="round-message">${timedOut ? "Время раунда вышло." : message}</p>
+			<p id="round-message">${summary}</p>
 			<div class="round-actions">
 				${canResume ? Action("resume", "ПРОДОЛЖИТЬ", "", "››") : ""}
 				${Action("menu", "В ГЛАВНОЕ МЕНЮ", "", "‹")}
+				${canResume ? "" : '<button class="round-background" type="button" data-action="background"></button>'}
 			</div>
 		</dialog>`;
 	const dialog = root.querySelector("dialog");
 	const buttons = [...dialog.querySelectorAll("button")];
 	buttons[0].autofocus = true;
+	const background = dialog.querySelector(".round-background");
+	function UpdateBackgroundLabel(paused) {
+		if (background) background.textContent = paused ? "ОЖИВИТЬ ФОН" : "ПРИОСТАНОВИТЬ ФОН";
+	}
+	UpdateBackgroundLabel(backgroundPaused);
 	dialog.addEventListener("cancel", event => {
 		event.preventDefault();
 		if (canResume) onResume();
@@ -329,6 +392,7 @@ export function MountRoundDialog({ state, timedOut = false, onResume, onMenu }) 
 		const action = event.target.closest("button")?.dataset.action;
 		if (action === "resume") onResume();
 		if (action === "menu") onMenu();
+		if (action === "background") UpdateBackgroundLabel(onToggleBackground());
 	});
 	dialog.addEventListener("keydown", event => {
 		if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -345,7 +409,8 @@ export function MountRoundDialog({ state, timedOut = false, onResume, onMenu }) 
 	};
 }
 
-export function MountMainMenu({ count, minCount, maxCount, musicVolume, effectsVolume, onCount, onMusicVolume, onEffectsVolume, onPlay, onInteract, onStandby, footage }) {
+export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxLives, musicVolume, effectsVolume,
+	onCount, onLives, onMusicVolume, onEffectsVolume, onPlay, onInteract, onStandby, footage }) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	root.innerHTML = `
@@ -378,6 +443,7 @@ export function MountMainMenu({ count, minCount, maxCount, musicVolume, effectsV
 					${Action("monster", "МОНСТР", "", "›")}
 					${Action("hunter", "ОХОТНИК", "", "›")}
 					${Range("hunter-count", "Охотников", minCount, maxCount)}
+					${Range("hunter-lives", "Жизней на охотника", minLives, maxLives)}
 					${Action("back", "НАЗАД", "", "‹")}
 				</div>
 				<div class="panel" data-panel="options" hidden>
@@ -481,11 +547,13 @@ export function MountMainMenu({ count, minCount, maxCount, musicVolume, effectsV
 		(panel.querySelector(`[data-action="${focusAction}"]`) ?? firstControl).focus();
 		find(".hint").textContent = name === "options"
 			? "[ TAB ] ВЫБОР   [ ← → ] ГРОМКОСТЬ   [ ESC ] НАЗАД"
-			: "[ ↑ ↓ ] ВЫБОР   [ ENTER ] ПОДТВЕРДИТЬ";
+			: name === "roles" ? "[ ↑ ↓ ] РОЛЬ   [ TAB ] ПАРАМЕТРЫ   [ ESC ] НАЗАД"
+				: "[ ↑ ↓ ] ВЫБОР   [ ENTER ] ПОДТВЕРДИТЬ";
 		SyncMotion();
 	}
 
 	BindRange(find("#hunter-count"), count, onCount);
+	BindRange(find("#hunter-lives"), lives, onLives);
 	BindRange(find("#music-volume"), musicVolume, onMusicVolume, "%");
 	BindRange(find("#effects-volume"), effectsVolume, onEffectsVolume, "%");
 	let previousAction = "start";

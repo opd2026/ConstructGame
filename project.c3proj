@@ -128,12 +128,17 @@
 			"Спрайт3",
 			"РамкаМатча",
 			"explosion_crush",
+			"ArenaObstacle",
 			"debris_hunter_bumper",
 			"debris_door_hunter",
 			"debris_bumper_monster",
 			"debris_door_monster",
 			"debris_gear",
-			"ШкалаГромкости"
+			"ШкалаГромкости",
+			"ArenaExterior",
+			"ArenaFloor",
+			"ArenaCover",
+			"ArenaProp"
 		],
 		"subfolders": []
 	},
@@ -405,6 +410,22 @@
 					"name": "monsters_theme.opus",
 					"type": "audio/ogg; codecs=opus",
 					"sid": 952523036306015,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "hud_life_full.png",
+					"type": "image/png",
+					"sid": 832941670310510,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "hud_life_empty.png",
+					"type": "image/png",
+					"sid": 832941670310511,
 					"file-info": {
 						"purpose": "none"
 					}

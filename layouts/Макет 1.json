@@ -2,10 +2,258 @@
 	"name": "Макет 1",
 	"layers": [
 		{
+			"name": "Декорации арены",
+			"overriden": 0,
+			"subLayers": [],
+			"instances": [
+				{
+					"type": "ArenaExterior",
+					"properties": {
+						"initially-visible": true,
+						"initial-animation": "Default",
+						"initial-frame": 0,
+						"enable-collisions": false,
+						"live-preview": false
+					},
+					"uid": 400,
+					"sid": 832941670310400,
+					"tags": "",
+					"instanceVariables": {},
+					"behaviors": {},
+					"showing": true,
+					"locked": false,
+					"world": {
+						"x": 1152,
+						"y": 648,
+						"width": 2950,
+						"height": 1880,
+						"originX": 0.5,
+						"originY": 0.5,
+						"color": [
+							1,
+							1,
+							1,
+							1
+						],
+						"z": 0,
+						"angle": 0
+					}
+				},
+				{
+					"type": "ArenaFloor",
+					"properties": {
+						"initially-visible": true,
+						"origin": "top-left",
+						"wrap-horizontal": "repeat",
+						"wrap-vertical": "repeat",
+						"image-offset-x": 0,
+						"image-offset-y": 0,
+						"image-scale-x": 1,
+						"image-scale-y": 1,
+						"image-angle": 0,
+						"enable-tile-randomization": false,
+						"x-random": 1,
+						"y-random": 1,
+						"angle-random": 1,
+						"blend-margin-x": 0.1,
+						"blend-margin-y": 0.1
+					},
+					"uid": 401,
+					"sid": 832941670310401,
+					"tags": "",
+					"instanceVariables": {},
+					"behaviors": {},
+					"showing": true,
+					"locked": false,
+					"world": {
+						"x": 0,
+						"y": 0,
+						"width": 2304,
+						"height": 1296,
+						"originX": 0,
+						"originY": 0,
+						"color": [
+							0.72,
+							0.77,
+							0.86,
+							1
+						],
+						"z": 0,
+						"angle": 0
+					}
+				},
+				{
+					"type": "ArenaCover",
+					"properties": {
+						"initially-visible": false,
+						"origin": "top-left",
+						"wrap-horizontal": "repeat",
+						"wrap-vertical": "repeat",
+						"image-offset-x": 0,
+						"image-offset-y": 0,
+						"image-scale-x": 1,
+						"image-scale-y": 1,
+						"image-angle": 0,
+						"enable-tile-randomization": false,
+						"x-random": 1,
+						"y-random": 1,
+						"angle-random": 1,
+						"blend-margin-x": 0.1,
+						"blend-margin-y": 0.1
+					},
+					"uid": 402,
+					"sid": 832941670310402,
+					"tags": "",
+					"instanceVariables": {},
+					"behaviors": {},
+					"showing": true,
+					"locked": false,
+					"world": {
+						"x": -1024,
+						"y": -1024,
+						"width": 64,
+						"height": 64,
+						"originX": 0,
+						"originY": 0,
+						"color": [
+							1,
+							1,
+							1,
+							1
+						],
+						"z": 0,
+						"angle": 0
+					}
+				},
+				{
+					"type": "ArenaProp",
+					"properties": {
+						"initially-visible": false,
+						"initial-animation": "Barrier",
+						"initial-frame": 0,
+						"enable-collisions": false,
+						"live-preview": false
+					},
+					"uid": 403,
+					"sid": 832941670310403,
+					"tags": "",
+					"instanceVariables": {},
+					"behaviors": {},
+					"showing": true,
+					"locked": false,
+					"world": {
+						"x": -1024,
+						"y": -1024,
+						"width": 160,
+						"height": 46,
+						"originX": 0.5,
+						"originY": 0.5,
+						"color": [
+							1,
+							1,
+							1,
+							1
+						],
+						"z": 0,
+						"angle": 0
+					}
+				}
+			],
+			"sid": 832941670310000,
+			"effectTypes": [],
+			"isInitiallyVisible": true,
+			"isInitiallyInteractive": true,
+			"isHTMLElementsLayer": false,
+			"color": [
+				1,
+				1,
+				1,
+				1
+			],
+			"backgroundColor": [
+				0.07,
+				0.065,
+				0.1,
+				1
+			],
+			"isTransparent": false,
+			"sampling": "auto",
+			"parallaxX": 1,
+			"parallaxY": 1,
+			"scaleRate": 1,
+			"forceOwnTexture": false,
+			"renderingMode": "3d",
+			"drawOrder": "z-order",
+			"useRenderCells": false,
+			"blendMode": "normal",
+			"zElevation": 0,
+			"global": false
+		},
+		{
 			"name": "Слой 0",
 			"overriden": 0,
 			"subLayers": [],
 			"instances": [
+				{
+					"type": "Огонь",
+					"properties": {
+						"initially-visible": false,
+						"initial-animation": "HazardBase",
+						"initial-frame": 0,
+						"enable-collisions": false,
+						"live-preview": false
+					},
+					"uid": 79,
+					"sid": 660673350976102,
+					"tags": "",
+					"instanceVariables": {},
+					"behaviors": {},
+					"showing": true,
+					"locked": false,
+					"world": {
+						"x": -420,
+						"y": -220,
+						"width": 228,
+						"height": 152,
+						"originX": 0.5,
+						"originY": 0.5,
+						"color": [
+							1,
+							1,
+							1
+						]
+					}
+				},
+				{
+					"type": "ArenaObstacle",
+					"properties": {
+						"initially-visible": false,
+						"initial-animation": "BarrelIntact",
+						"initial-frame": 0,
+						"enable-collisions": false,
+						"live-preview": false
+					},
+					"uid": 78,
+					"sid": 540518258205820,
+					"tags": "",
+					"instanceVariables": {},
+					"behaviors": {},
+					"showing": true,
+					"locked": false,
+					"world": {
+						"x": -200,
+						"y": -200,
+						"width": 70,
+						"height": 112,
+						"originX": 0.5,
+						"originY": 0.5,
+						"color": [
+							1,
+							1,
+							1
+						]
+					}
+				},
 				{
 					"type": "КолесоВрагаСтатик",
 					"properties": {
@@ -55,7 +303,7 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1475.5070081684128,
+						"x": 1859.5070081684128,
 						"y": 195.12016118161873,
 						"width": 20.001187070809692,
 						"height": 6.644006622292636,
@@ -120,7 +368,7 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1476.7450616384308,
+						"x": 1860.7450616384308,
 						"y": 152.1297019551419,
 						"width": 18.102895005132723,
 						"height": 6.390897827305766,
@@ -185,7 +433,7 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1508.6632976415367,
+						"x": 1892.6632976415367,
 						"y": 196.16627234715878,
 						"width": 16.378563365790043,
 						"height": 5.623278015395442,
@@ -250,7 +498,7 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1508.3997170652988,
+						"x": 1892.3997170652988,
 						"y": 151.21576645120916,
 						"width": 16.5051204184753,
 						"height": 4.737399888132982,
@@ -315,8 +563,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 877.2568554212193,
-						"y": 503.9236297885347,
+						"x": 1127.2568554212194,
+						"y": 627.9236297885348,
 						"width": 28.429594491743902,
 						"height": 14.111756451719499,
 						"originX": 0.4811320754716981,
@@ -380,8 +628,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 877.7925609876255,
-						"y": 546.3161163608004,
+						"x": 1127.7925609876256,
+						"y": 670.3161163608004,
 						"width": 28.429594491743902,
 						"height": 14.111756451719499,
 						"originX": 0.4811320754716981,
@@ -445,8 +693,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 923.9886506875044,
-						"y": 548.4178670691884,
+						"x": 1173.9886506875046,
+						"y": 672.4178670691884,
 						"width": 28.429594388146096,
 						"height": 14.111756235682355,
 						"originX": 0.4811320754716981,
@@ -510,8 +758,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 923.8322175820357,
-						"y": 503.6459249305166,
+						"x": 1173.8322175820358,
+						"y": 627.6459249305167,
 						"width": 28.429594388146096,
 						"height": 14.111756235682355,
 						"originX": 0.4811320754716981,
@@ -564,8 +812,8 @@
 					"world": {
 						"x": 0,
 						"y": 0,
-						"width": 1920,
-						"height": 20,
+						"width": 2304,
+						"height": 48,
 						"originX": 0,
 						"originY": 0,
 						"color": [
@@ -614,10 +862,10 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 0,
-						"y": 1060,
-						"width": 1920,
-						"height": 20,
+						"x": 2304,
+						"y": 1296,
+						"width": 2304,
+						"height": 48,
 						"originX": 0,
 						"originY": 0,
 						"color": [
@@ -627,7 +875,7 @@
 							1
 						],
 						"z": 0,
-						"angle": 0
+						"angle": 3.141592653589793
 					}
 				},
 				{
@@ -667,9 +915,9 @@
 					"locked": false,
 					"world": {
 						"x": 0,
-						"y": 0,
-						"width": 20,
-						"height": 1080,
+						"y": 1248,
+						"width": 1200,
+						"height": 48,
 						"originX": 0,
 						"originY": 0,
 						"color": [
@@ -679,7 +927,7 @@
 							1
 						],
 						"z": 0,
-						"angle": 0
+						"angle": -1.5707963267948966
 					}
 				},
 				{
@@ -718,10 +966,10 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1900,
-						"y": 0,
-						"width": 20,
-						"height": 1080,
+						"x": 2304,
+						"y": 48,
+						"width": 1200,
+						"height": 48,
 						"originX": 0,
 						"originY": 0,
 						"color": [
@@ -731,7 +979,7 @@
 							1
 						],
 						"z": 0,
-						"angle": 0
+						"angle": 1.5707963267948966
 					}
 				},
 				{
@@ -750,15 +998,15 @@
 					"behaviors": {
 						"Машина": {
 							"properties": {
-								"max-speed": 350,
-								"acceleration": 200,
-								"deceleration": 300,
-								"steer-speed": 225,
-								"drift-recover": 185,
-								"friction": 0.4,
+								"max-speed": 440,
+								"acceleration": 265,
+								"deceleration": 310,
+								"steer-speed": 105,
+								"drift-recover": 86,
+								"friction": 0,
 								"turn-while-stopped": false,
 								"set-angle": true,
-								"default-controls": true,
+								"default-controls": false,
 								"enabled": true
 							}
 						},
@@ -869,8 +1117,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 902.0000010157825,
-						"y": 524.3238412846183,
+						"x": 1152.0000010157823,
+						"y": 648.3238412846183,
 						"width": 104.0643821026384,
 						"height": 54.74783234686914,
 						"originX": 0.5030769230769231,
@@ -883,318 +1131,6 @@
 						],
 						"z": 0,
 						"angle": 0
-					}
-				},
-				{
-					"type": "wall",
-					"properties": {
-						"initially-visible": true,
-						"origin": "top-left",
-						"wrap-horizontal": "repeat",
-						"wrap-vertical": "repeat",
-						"image-offset-x": 0,
-						"image-offset-y": 0,
-						"image-scale-x": 1,
-						"image-scale-y": 1,
-						"image-angle": 0,
-						"enable-tile-randomization": false,
-						"x-random": 1,
-						"y-random": 1,
-						"angle-random": 1,
-						"blend-margin-x": 0.1,
-						"blend-margin-y": 0.1
-					},
-					"uid": 3,
-					"sid": 235771638498915,
-					"tags": "",
-					"instanceVariables": {},
-					"behaviors": {
-						"Твёрдый": {
-							"properties": {
-								"enabled": true,
-								"use-instance-tags": true,
-								"tags": ""
-							}
-						}
-					},
-					"materialSurfaceType": "smooth",
-					"showing": true,
-					"locked": false,
-					"world": {
-						"x": 491,
-						"y": 278,
-						"width": 864,
-						"height": 46,
-						"originX": 0,
-						"originY": 0,
-						"color": [
-							1,
-							1,
-							1,
-							1
-						],
-						"z": 0,
-						"angle": 0
-					}
-				},
-				{
-					"type": "wall",
-					"properties": {
-						"initially-visible": true,
-						"origin": "top-left",
-						"wrap-horizontal": "repeat",
-						"wrap-vertical": "repeat",
-						"image-offset-x": 0,
-						"image-offset-y": 0,
-						"image-scale-x": 1,
-						"image-scale-y": 1,
-						"image-angle": 0,
-						"enable-tile-randomization": false,
-						"x-random": 1,
-						"y-random": 1,
-						"angle-random": 1,
-						"blend-margin-x": 0.1,
-						"blend-margin-y": 0.1
-					},
-					"uid": 4,
-					"sid": 351618579755621,
-					"tags": "",
-					"instanceVariables": {},
-					"behaviors": {
-						"Твёрдый": {
-							"properties": {
-								"enabled": true,
-								"use-instance-tags": true,
-								"tags": ""
-							}
-						}
-					},
-					"materialSurfaceType": "smooth",
-					"showing": true,
-					"locked": false,
-					"world": {
-						"x": 1355,
-						"y": 278,
-						"width": 190,
-						"height": 46,
-						"originX": 0,
-						"originY": 0,
-						"color": [
-							1,
-							1,
-							1,
-							1
-						],
-						"z": 0,
-						"angle": 1.5707963267948966
-					}
-				},
-				{
-					"type": "wall",
-					"properties": {
-						"initially-visible": true,
-						"origin": "top-left",
-						"wrap-horizontal": "repeat",
-						"wrap-vertical": "repeat",
-						"image-offset-x": 0,
-						"image-offset-y": 0,
-						"image-scale-x": 1,
-						"image-scale-y": 1,
-						"image-angle": 0,
-						"enable-tile-randomization": false,
-						"x-random": 1,
-						"y-random": 1,
-						"angle-random": 1,
-						"blend-margin-x": 0.1,
-						"blend-margin-y": 0.1
-					},
-					"uid": 5,
-					"sid": 723115133190392,
-					"tags": "",
-					"instanceVariables": {},
-					"behaviors": {
-						"Твёрдый": {
-							"properties": {
-								"enabled": true,
-								"use-instance-tags": true,
-								"tags": ""
-							}
-						}
-					},
-					"materialSurfaceType": "smooth",
-					"showing": true,
-					"locked": false,
-					"world": {
-						"x": 1355,
-						"y": 578,
-						"width": 194,
-						"height": 46,
-						"originX": 0,
-						"originY": 0,
-						"color": [
-							1,
-							1,
-							1,
-							1
-						],
-						"z": 0,
-						"angle": 1.5707963267948966
-					}
-				},
-				{
-					"type": "wall",
-					"properties": {
-						"initially-visible": true,
-						"origin": "top-left",
-						"wrap-horizontal": "repeat",
-						"wrap-vertical": "repeat",
-						"image-offset-x": 0,
-						"image-offset-y": 0,
-						"image-scale-x": 1,
-						"image-scale-y": 1,
-						"image-angle": 0,
-						"enable-tile-randomization": false,
-						"x-random": 1,
-						"y-random": 1,
-						"angle-random": 1,
-						"blend-margin-x": 0.1,
-						"blend-margin-y": 0.1
-					},
-					"uid": 6,
-					"sid": 752939211640062,
-					"tags": "",
-					"instanceVariables": {},
-					"behaviors": {
-						"Твёрдый": {
-							"properties": {
-								"enabled": true,
-								"use-instance-tags": true,
-								"tags": ""
-							}
-						}
-					},
-					"materialSurfaceType": "smooth",
-					"showing": true,
-					"locked": false,
-					"world": {
-						"x": 485,
-						"y": 727,
-						"width": 864,
-						"height": 46,
-						"originX": 0,
-						"originY": 0,
-						"color": [
-							1,
-							1,
-							1,
-							1
-						],
-						"z": 0,
-						"angle": 0
-					}
-				},
-				{
-					"type": "wall",
-					"properties": {
-						"initially-visible": true,
-						"origin": "top-left",
-						"wrap-horizontal": "repeat",
-						"wrap-vertical": "repeat",
-						"image-offset-x": 0,
-						"image-offset-y": 0,
-						"image-scale-x": 1,
-						"image-scale-y": 1,
-						"image-angle": 0,
-						"enable-tile-randomization": false,
-						"x-random": 1,
-						"y-random": 1,
-						"angle-random": 1,
-						"blend-margin-x": 0.1,
-						"blend-margin-y": 0.1
-					},
-					"uid": 7,
-					"sid": 464038772942166,
-					"tags": "",
-					"instanceVariables": {},
-					"behaviors": {
-						"Твёрдый": {
-							"properties": {
-								"enabled": true,
-								"use-instance-tags": true,
-								"tags": ""
-							}
-						}
-					},
-					"materialSurfaceType": "smooth",
-					"showing": true,
-					"locked": false,
-					"world": {
-						"x": 531,
-						"y": 278,
-						"width": 188,
-						"height": 46,
-						"originX": 0,
-						"originY": 0,
-						"color": [
-							1,
-							1,
-							1,
-							1
-						],
-						"z": 0,
-						"angle": 1.5707963267948966
-					}
-				},
-				{
-					"type": "wall",
-					"properties": {
-						"initially-visible": true,
-						"origin": "top-left",
-						"wrap-horizontal": "repeat",
-						"wrap-vertical": "repeat",
-						"image-offset-x": 0,
-						"image-offset-y": 0,
-						"image-scale-x": 1,
-						"image-scale-y": 1,
-						"image-angle": 0,
-						"enable-tile-randomization": false,
-						"x-random": 1,
-						"y-random": 1,
-						"angle-random": 1,
-						"blend-margin-x": 0.1,
-						"blend-margin-y": 0.1
-					},
-					"uid": 8,
-					"sid": 737642784778051,
-					"tags": "",
-					"instanceVariables": {},
-					"behaviors": {
-						"Твёрдый": {
-							"properties": {
-								"enabled": true,
-								"use-instance-tags": true,
-								"tags": ""
-							}
-						}
-					},
-					"materialSurfaceType": "smooth",
-					"showing": true,
-					"locked": false,
-					"world": {
-						"x": 531,
-						"y": 583,
-						"width": 189,
-						"height": 46,
-						"originX": 0,
-						"originY": 0,
-						"color": [
-							1,
-							1,
-							1,
-							1
-						],
-						"z": 0,
-						"angle": 1.5707963267948966
 					}
 				},
 				{
@@ -1216,10 +1152,10 @@
 								"speed": 0,
 								"acceleration": 0,
 								"gravity": 0,
-								"bounce-off-solids": true,
-								"set-angle": true,
+								"bounce-off-solids": false,
+								"set-angle": false,
 								"step": false,
-								"enabled": true
+								"enabled": false
 							}
 						}
 					},
@@ -1340,7 +1276,7 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1490.8000902367041,
+						"x": 1874.8000902367041,
 						"y": 173.9616999700068,
 						"width": 76.54706972771179,
 						"height": 46.40670831141901,
@@ -1439,8 +1375,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1551,
-						"y": 934,
+						"x": 1935,
+						"y": 1150,
 						"width": 20.001187070809692,
 						"height": 6.644006622292636,
 						"originX": 0.47705882352941176,
@@ -1504,8 +1440,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1553,
-						"y": 891,
+						"x": 1937,
+						"y": 1107,
 						"width": 18.102895005132723,
 						"height": 6.390897827305766,
 						"originX": 0.47705882352941176,
@@ -1569,8 +1505,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1584,
-						"y": 935,
+						"x": 1968,
+						"y": 1151,
 						"width": 16.378563365790043,
 						"height": 5.623278015395442,
 						"originX": 0.47705882352941176,
@@ -1634,8 +1570,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1584,
-						"y": 890,
+						"x": 1968,
+						"y": 1106,
 						"width": 16.5051204184753,
 						"height": 4.737399888132982,
 						"originX": 0.47705882352941176,
@@ -1669,10 +1605,10 @@
 								"speed": 0,
 								"acceleration": 0,
 								"gravity": 0,
-								"bounce-off-solids": true,
-								"set-angle": true,
+								"bounce-off-solids": false,
+								"set-angle": false,
 								"step": false,
-								"enabled": true
+								"enabled": false
 							}
 						}
 					},
@@ -1793,8 +1729,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1567,
-						"y": 913,
+						"x": 1951,
+						"y": 1129,
 						"width": 76.54706972771179,
 						"height": 46.40670831141901,
 						"originX": 0.5088319088319089,
@@ -2088,10 +2024,10 @@
 								"speed": 0,
 								"acceleration": 0,
 								"gravity": 0,
-								"bounce-off-solids": true,
-								"set-angle": true,
+								"bounce-off-solids": false,
+								"set-angle": false,
 								"step": false,
-								"enabled": true
+								"enabled": false
 							}
 						}
 					},
@@ -2278,7 +2214,7 @@
 					"locked": false,
 					"world": {
 						"x": 234,
-						"y": 965,
+						"y": 1181,
 						"width": 20.001187070809692,
 						"height": 6.644006622292636,
 						"originX": 0.47705882352941176,
@@ -2343,7 +2279,7 @@
 					"locked": false,
 					"world": {
 						"x": 235,
-						"y": 922,
+						"y": 1138,
 						"width": 18.102895005132723,
 						"height": 6.390897827305766,
 						"originX": 0.47705882352941176,
@@ -2408,7 +2344,7 @@
 					"locked": false,
 					"world": {
 						"x": 267,
-						"y": 966,
+						"y": 1182,
 						"width": 16.378563365790043,
 						"height": 5.623278015395442,
 						"originX": 0.47705882352941176,
@@ -2473,7 +2409,7 @@
 					"locked": false,
 					"world": {
 						"x": 267,
-						"y": 921,
+						"y": 1137,
 						"width": 16.5051204184753,
 						"height": 4.737399888132982,
 						"originX": 0.47705882352941176,
@@ -2507,10 +2443,10 @@
 								"speed": 0,
 								"acceleration": 0,
 								"gravity": 0,
-								"bounce-off-solids": true,
-								"set-angle": true,
+								"bounce-off-solids": false,
+								"set-angle": false,
 								"step": false,
-								"enabled": true
+								"enabled": false
 							}
 						}
 					},
@@ -2632,7 +2568,7 @@
 					"locked": false,
 					"world": {
 						"x": 249,
-						"y": 944,
+						"y": 1160,
 						"width": 76.54706972771179,
 						"height": 46.40670831141901,
 						"originX": 0.5088319088319089,
@@ -2665,7 +2601,7 @@
 				0.3686274509803922,
 				1
 			],
-			"isTransparent": false,
+			"isTransparent": true,
 			"sampling": "auto",
 			"parallaxX": 1,
 			"parallaxY": 1,
@@ -2732,7 +2668,7 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1478.6180906383292,
+						"x": 1862.6180906383292,
 						"y": 173.4213587191334,
 						"width": 37.87871035271178,
 						"height": 23.81756768641901,
@@ -2797,8 +2733,8 @@
 					"showing": true,
 					"locked": false,
 					"world": {
-						"x": 1554,
-						"y": 912,
+						"x": 1938,
+						"y": 1128,
 						"width": 37.87871035271178,
 						"height": 23.81756768641901,
 						"originX": 0.45918367346938777,
@@ -2928,7 +2864,7 @@
 					"locked": false,
 					"world": {
 						"x": 237,
-						"y": 943,
+						"y": 1159,
 						"width": 37.87871035271178,
 						"height": 23.81756768641901,
 						"originX": 0.45918367346938777,
@@ -3182,9 +3118,9 @@
 	"sid": 363747683361535,
 	"nonworld-instances": [],
 	"effectTypes": [],
-	"width": 1920,
-	"height": 1080,
-	"unboundedScrolling": false,
+	"width": 2304,
+	"height": 1296,
+	"unboundedScrolling": true,
 	"sampling": "auto",
 	"ambientLight": 0.03,
 	"vpX": 0.5,
