@@ -1,4 +1,6 @@
-import { MountArenaHud, MountChannelTransition, MountMainMenu, MountRoundDialog } from "./main-menu.js";
+import { MountArenaHud, MountChannelTransition, MountMainMenu, MountOnlineArena, MountRoundDialog } from "./main-menu.js";
+import { EmptyInput, InputButton, MultiplayerRoom, PlayerName } from "./multiplayer-room.js";
+import { ReadPlayerName, SavePlayerName } from "./multiplayer-ui.js";
 
 // ===== Переменные игры =====
 const HPMax = 4;     // жизни монстра
@@ -91,10 +93,16 @@ const ArenaLayouts = [
 ];
 let PreviousArenaLayout = -1;
 let ArenaViewBounds;
+let Room;
+let RoomState;
+let NetworkMatch;
+let ReturningFromOnlineMatch = false;
+let PlayerDisplayName = PlayerName(ReadPlayerName());
 
 // ===== Запуск =====
 runOnStartup(async runtime =>
 {
+	runtime.addEventListener("beforeprojectstart", () => SetupMultiplayer(runtime));
 	// --- Макеты ---
 	// У кнопок Construct шрифт задаётся через CSS.
 	runtime.addEventListener("instancecreate", ({ instance }) =>
@@ -104,6 +112,7 @@ runOnStartup(async runtime =>
 	});
 	runtime.getLayout(MENU_LAYOUT).addEventListener("afterlayoutstart", () => StartMenu(runtime));
 	runtime.getLayout(GAME_LAYOUT).addEventListener("afterlayoutstart", () => StartGame(runtime));
+	runtime.getLayout(GAME_LAYOUT).addEventListener("beforelayoutend", () => NetworkMatch?.hud?.remove());
 
 	// встроенного isDestroyed у объектов нет — помечаем уничтоженные сами
 	runtime.addEventListener("instancedestroy", e => { e.instance.dead = true; });
@@ -147,13 +156,14 @@ let UnmountMenu;
 
 function StartMenu(runtime)
 {
+	ReturningFromOnlineMatch = false;
 	RoundScene = null;
 	runtime.mouse?.setCursorStyle("default");
 	FinishChannelTransition();
 	ClearRoundMenu();
 	ArenaHud?.remove();
 	ArenaHud = undefined;
-	UnmountMenu?.();
+	UnmountMenu?.remove();
 	StartAudioScene(runtime, MenuTheme);
 	runtime.timeScale = 1;
 	UnmountMenu = MountMainMenu({
@@ -178,6 +188,17 @@ function StartMenu(runtime)
 			PlayerIsMonster = role === "monster";
 			SwitchChannel(runtime, GAME_LAYOUT);
 		},
+		online: {
+			name: PlayerDisplayName,
+			state: RoomState,
+			onName: value => {
+				PlayerDisplayName = PlayerName(value);
+				SavePlayerName(PlayerDisplayName);
+			},
+			onConnect: code => { EnableSound(); void Room.Connect(PlayerDisplayName, code); },
+			onStart: StartNextOnlineRound,
+			onLeave: () => Room.Leave(),
+		},
 		footage: MenuFootage ? runtime.assets.getProjectFileUrl(MenuFootage) : null,
 	});
 }
@@ -185,8 +206,13 @@ function StartMenu(runtime)
 // ===== Начало игры =====
 function StartGame(runtime)
 {
-	UnmountMenu?.();
+	UnmountMenu?.remove();
 	UnmountMenu = undefined;
+	if (NetworkMatch)
+	{
+		StartOnlineArena(runtime);
+		return;
+	}
 	StartAudioScene(runtime, PlayerIsMonster ? "monsters_theme.mp3" : "hunters_theme.mp3");
 	if (AudioCtx)
 		for (const cue of ["success.mp3", "failure.mp3"]) LoadClip(cue).catch(() => {});
@@ -246,12 +272,563 @@ function StartGame(runtime)
 	FinishChannelTransition();
 }
 
-function BuildArenaCover(runtime)
+const OnlineFrameInterval = 0.05;
+const OnlineInputInterval = 0.033;
+const OnlineCountdown = 3;
+const OnlineLoadGrace = 12;
+
+function SetupMultiplayer(runtime)
+{
+	Room = new MultiplayerRoom(runtime.objects.Multiplayer, {
+		change: state => {
+			RoomState = state;
+			UnmountMenu?.updateRoom(state);
+			if (state.phase === "results") NetworkMatch?.hud?.updateResults(state);
+		},
+		round: round => {
+			NetworkMatch?.hud?.remove();
+			NetworkMatch = {
+				round,
+				drivers: new Map(round.players.map(player => [player.id, {
+					...player, kills: 0, deaths: 0, left: false,
+					boost: BoostMax, boostLocked: false, shield: 0, wheelTurn: 0, laserCooldown: 0,
+				}])),
+				replicas: new Map(),
+				events: [],
+				sequence: 0,
+				countdown: OnlineCountdown,
+				opening: true,
+				loadGrace: OnlineLoadGrace,
+				readyPeers: new Set([Room.myId]),
+				sendIn: 0,
+			};
+			SwitchChannel(runtime, GAME_LAYOUT);
+		},
+		frame: frame => KeepOnlineFrame(frame),
+		ready: id => NetworkMatch.readyPeers.add(id),
+		event: event => {
+			if (NetworkMatch.ready) ShowOnlineEvent(runtime, event);
+			else NetworkMatch.events.push(event);
+		},
+		result: result => {
+			NetworkMatch.result = result;
+			if (!Room.isHost) KeepOnlineFrame(result.frame);
+		},
+		peerLeft: id => {
+			const driver = NetworkMatch?.drivers.get(id);
+			if (!driver || Room.phase !== "playing") return;
+			driver.left = true;
+			if (driver.car) RemoveOnlineDriver(runtime, driver);
+			PublishOnlineEvent({ type: "elimination", victim: driver.name, left: true });
+		},
+		leave: previous => {
+			if (!NetworkMatch && previous !== "playing" && previous !== "results") return;
+			NetworkMatch?.hud?.remove();
+			NetworkMatch = undefined;
+			FinishChannelTransition();
+			if (runtime.layout.name === GAME_LAYOUT)
+			{
+				ReturningFromOnlineMatch = true;
+				SwitchChannel(runtime, MENU_LAYOUT);
+			}
+		},
+	});
+	Room.Notify();
+}
+
+function StartNextOnlineRound()
+{
+	const arenas = ArenaLayouts.map((_, index) => index).filter(index => index !== PreviousArenaLayout);
+	Room.StartRound(arenas[RandInt(0, arenas.length - 1)], Math.random() < 0.5);
+}
+
+function StartOnlineArena(runtime)
+{
+	const match = NetworkMatch;
+	ClearRoundMenu();
+	ArenaHud?.remove();
+	runtime.timeScale = 1;
+	RoundResult = null;
+	RoundScene = null;
+	GameTimeLeft = Minutes * 60;
+	Effects = [];
+	ResetHunters(runtime);
+	ResetDeathFx(runtime);
+	ResetEvents();
+	ResetPickups(runtime);
+	BuildArenaCover(runtime, match.round);
+	ArenaViewBounds = runtime.objects.ArenaExterior.getFirstInstance().getBoundingBox();
+	NavigationGrids.clear();
+	GunLocal = LearnGunPlacement(runtime);
+	PrepareOnlineCars(runtime, match);
+	CreateGuns(runtime);
+	CreateHealthBars(runtime);
+	CreateEnemyWheels(runtime);
+	CreateDarkness(runtime);
+
+	Player = match.drivers.get(Room.myId).car;
+	PlayerIsMonster = Player.online.role === "monster";
+	ResetCamera(runtime, Player);
+	StartAudioScene(runtime, PlayerIsMonster ? "monsters_theme.mp3" : "hunters_theme.mp3");
+	PlayClip("background_noise.mp3", 0.03, true);
+	runtime.mouse?.setCursorStyle(PlayerIsMonster ? "default" : "crosshair");
+	const toggleMenu = () => { match.menuOpen = !match.menuOpen; };
+	ArenaHud = MountArenaHud(toggleMenu, {
+		full: runtime.assets.getProjectFileUrl("hud_life_full.png"),
+		empty: runtime.assets.getProjectFileUrl("hud_life_empty.png"),
+	}, true);
+	match.hud = MountOnlineArena({
+		players: match.round.players,
+		onLeave: () => Room.Leave(),
+		onNextRound: StartNextOnlineRound,
+		onOpenMenu: toggleMenu,
+		onFollow: () => {
+			const living = OnlineSurvivors();
+			const index = living.findIndex(driver => driver.id === match.follow);
+			match.follow = living[(index + 1) % living.length]?.id;
+		},
+		onWait: () => { match.waiting = !match.waiting; },
+	});
+	match.ready = true;
+	for (const event of match.events) ShowOnlineEvent(runtime, event);
+	match.events.length = 0;
+	UpdateHealthBars(runtime);
+	UpdateArenaHud(runtime);
+	FinishChannelTransition();
+	Room.Ready();
+}
+
+function PrepareOnlineCars(runtime, match)
+{
+	const spawn = new Map();
+	for (const role of ["monster", "hunter"])
+	{
+		const drivers = [...match.drivers.values()].filter(driver => driver.role === role);
+		const monster = role === "monster";
+		const type = monster ? runtime.objects.car : runtime.objects.enemy;
+		const existing = type.getAllInstances();
+		const template = monster ? existing[0] : FindHunterTemplate(runtime, existing);
+		const cars = [template, ...existing.filter(car => car !== template)].slice(0, drivers.length);
+		while (cars.length < drivers.length)
+		{
+			const car = type.createInstance(template.layer.name, template.x, template.y, monster);
+			car.width = template.width;
+			car.height = template.height;
+			cars.push(car);
+		}
+		for (const car of existing)
+			if (!cars.includes(car)) car.destroy();
+
+		for (const [index, driver] of drivers.entries())
+		{
+			const car = cars[index];
+			car.online = driver;
+			car.hp = monster ? HPMax : EnemyMaxHp;
+			car.lives = 1;
+			car.ramCooldown = 0;
+			car.pushX = 0;
+			car.pushY = 0;
+			driver.car = car;
+			const direction = monster ? 1 : -1;
+			const side = match.round.mirror ? -direction : direction;
+			car.angle = side === 1 ? 0 : Math.PI;
+			PlaceOnlineCar(runtime, car, spawn, side, index);
+			spawn.set(driver.id, { x: car.x, y: car.y });
+			if (monster)
+			{
+				const drive = car.behaviors.Машина;
+				drive.isDefaultControls = false;
+				drive.isEnabled = Room.isHost && !driver.left;
+			}
+			if (driver.left) RemoveOnlineDriver(runtime, driver);
+		}
+	}
+}
+
+function PlaceOnlineCar(runtime, car, occupied, side, index)
+{
+	const { width, height } = runtime.layout;
+	const center = width / 2 - side * width * 0.3;
+	const originY = height / 2 + (index % 2 === 0 ? 1 : -1) * Math.ceil(index / 2) * 125;
+	const candidates = [];
+	for (let y = 130; y < height - 100; y += 100)
+		for (let x = 150; x < width - 120; x += 110)
+			candidates.push({ x, y, distance: Math.hypot((x - center) * 1.5, y - originY) });
+	candidates.sort((a, b) => a.distance - b.distance);
+	for (const point of candidates)
+	{
+		if ([...occupied.values()].some(other => Distance(point, other) < 118)) continue;
+		car.x = point.x;
+		car.y = point.y;
+		if (!car.testOverlapSolid()) return;
+	}
+	throw new Error("Нет свободной стартовой позиции на арене");
+}
+
+function RemoveOnlineDriver(runtime, driver)
+{
+	const car = driver.car;
+	car.downed = true;
+	car.isCollisionEnabled = false;
+	const drive = car.behaviors.Машина;
+	if (drive) drive.isEnabled = false;
+	SetMachineVisible(runtime, car, false);
+}
+
+function OnlineSurvivors()
+{
+	return [...NetworkMatch.drivers.values()].filter(({ car, left }) => car && !left && !car.downed);
+}
+
+function ReadOnlineInput(runtime, match)
+{
+	if (!Player || Player.downed || match.menuOpen || !document.hasFocus()) return EmptyInput;
+	const buttons = ReadDrivingInput(runtime);
+	if (PlayerIsMonster || !runtime.mouse) return { buttons, aim: 0 };
+	const [x, y] = runtime.mouse.getMousePosition(Player.layer.name);
+	const mount = MountPoint(Player);
+	return {
+		buttons: buttons | (runtime.mouse.isMouseButtonDown(0) ? InputButton.fire : 0),
+		aim: Math.atan2(y - mount.y, x - mount.x),
+	};
+}
+
+function TickOnlineArena(runtime)
+{
+	const match = NetworkMatch;
+	if (!match.ready) return;
+	UpdateEffects(runtime);
+	const input = ReadOnlineInput(runtime, match);
+	match.sendIn -= runtime.dt;
+	if (Room.isHost && !match.result)
+	{
+		if (match.opening)
+		{
+			match.loadGrace -= runtime.dt;
+			match.opening = match.loadGrace > 0 && Room.players.some(player => !match.readyPeers.has(player.id));
+		}
+		if (!match.opening) match.countdown = Math.max(0, match.countdown - runtime.dt);
+		if (match.countdown === 0) SimulateOnlineRound(runtime, match, input);
+		if (match.sendIn <= 0 && !match.result)
+		{
+			match.sendIn += OnlineFrameInterval;
+			match.sendIn = Math.max(0, match.sendIn);
+			Room.SendFrame(BuildOnlineFrame(match));
+		}
+	}
+	else if (!Room.isHost)
+	{
+		if (match.sendIn <= 0 && !match.result)
+		{
+			match.sendIn = OnlineInputInterval;
+			Room.SendInput(input);
+		}
+		RenderOnlineFrame(runtime, match);
+	}
+
+	const observing = Player.downed;
+	const survivors = OnlineSurvivors();
+	let followed = survivors.find(driver => driver.id === match.follow);
+	if (observing && !followed)
+	{
+		followed = survivors.find(driver => driver.role === Player.online.role) ?? survivors[0];
+		match.follow = followed?.id;
+	}
+	if (!observing) UpdateCamera(runtime, Player);
+	else if (followed && !match.waiting) UpdateCamera(runtime, followed.car);
+	else SetArenaView(runtime, runtime.layout.width / 2, runtime.layout.height / 2, ArenaFitScale(runtime));
+	UpdateDarkness(runtime);
+	UpdateHealthBars(runtime);
+	UpdateArenaHud(runtime);
+	UpdateOnlineOverlay(match, observing, followed);
+	if (!observing)
+		UpdateEngine(Boolean(input.buttons & InputButton.up), Boolean(input.buttons & InputButton.down),
+			Player.online.speed ?? VehicleSpeed(Player));
+	else UpdateEngine(false, false, 0);
+
+	if (match.result && !match.resultsShown)
+	{
+		match.resultsShown = true;
+		match.hud.updateResults(RoomState);
+		match.hud.showResults(match.result);
+		SetRoundAudio(match.result.winner === Player.online.role);
+	}
+}
+
+function SimulateOnlineRound(runtime, match, localInput)
+{
+	for (const { car, id, role } of OnlineSurvivors())
+	{
+		const input = id === Room.myId ? localInput : Room.InputFor(id);
+		if (role === "monster")
+		{
+			CheckMonsterWallContact(runtime, car);
+			UpdateInvuln(runtime, car);
+			car.online.laserCooldown = Math.max(0, car.online.laserCooldown - runtime.dt);
+		}
+		else
+		{
+			car.ramCooldown = Math.max(0, car.ramCooldown - runtime.dt);
+			const state = HunterData(car);
+			UpdateWeaponTimers(state, runtime.dt);
+			AimPlayerWeapon(runtime, car, state, input.aim, Boolean(input.buttons & InputButton.fire));
+		}
+		Controls(runtime, car, input.buttons);
+	}
+	ApplyPush(runtime);
+	for (const monster of LiveMonsters(runtime)) CheckHits(runtime, monster);
+	UpdateLasers(runtime, runtime.dt);
+	UpdateGuns(runtime);
+	UpdateEnemyWheels(runtime);
+	UpdateArenaEffects(runtime, null, false);
+	UpdateEvents(runtime);
+	UpdatePickups(runtime, null);
+	GameTimeLeft = Math.max(0, GameTimeLeft - runtime.dt);
+
+	const survivingRoles = new Set(OnlineSurvivors().map(driver => driver.role));
+	if (GameTimeLeft > 0 && survivingRoles.size === 2) return;
+	const winner = survivingRoles.size === 0 ? null : survivingRoles.has("hunter") ? "hunter" : "monster";
+	const standings = [...match.drivers.values()]
+		.map(({ name, role, kills, deaths, left }) => ({ name, role, kills, deaths, left }))
+		.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.name.localeCompare(b.name, "ru"));
+	for (const driver of match.drivers.values()) driver.car.behaviors.Машина?.stop();
+	Room.Finish({ winner, standings, frame: BuildOnlineFrame(match) });
+}
+
+function RecordOnlineElimination(victim, attacker)
+{
+	victim.online.deaths++;
+	if (attacker?.online) attacker.online.kills++;
+	PublishOnlineEvent({
+		type: "elimination", id: victim.online.id, victim: victim.online.name, attacker: attacker?.online?.name,
+		x: victim.x, y: victim.y,
+	});
+}
+
+function PublishOnlineEvent(event)
+{
+	if (NetworkMatch.hud) NetworkMatch.hud.addElimination(event);
+	else NetworkMatch.events.push(event);
+	Room.SendEvent(event);
+}
+
+function ShowOnlineEvent(runtime, event)
+{
+	if (event.type === "shot")
+	{
+		PlayClip("gun_shot" + event.sound + ".mp3", 0.18);
+		return;
+	}
+	NetworkMatch.hud.addElimination(event);
+	const driver = NetworkMatch.drivers.get(event.id);
+	if (Room.isHost || !driver?.car) return;
+	const car = driver.car;
+	const layer = car.layer.name;
+	PlayClip(car === Player ? "death.mp3" : "explosion.mp3", 0.45);
+	SpawnDebris(runtime, event.x, event.y, layer, driver.role === "monster");
+	SpawnExplosion(runtime, event.x, event.y, layer, () => {});
+}
+
+function BuildOnlineFrame(match)
+{
+	const cars = [];
+	const objects = [];
+	for (const driver of match.drivers.values())
+	{
+		const { car, role } = driver;
+		const monster = role === "monster";
+		cars.push([
+			Math.round(car.x * 2) / 2, Math.round(car.y * 2) / 2, QuantizeAngle(car.angle),
+			Math.round(VehicleSpeed(car)), Math.round(car.hp * 100) / 100, car.downed ? 1 : 0,
+			car.isVisible ? 1 : 0, Math.round(car.opacity * 100) / 100,
+			monster ? Math.round(driver.boost * 20) : HunterData(car).ammo,
+			monster ? Number(driver.boostLocked) : QuantizeAngle(car.gun?.angle ?? car.angle),
+			Math.round(driver.wheelTurn), Number(driver.left),
+		]);
+	}
+	const sprites = [
+		...lasers.map(laser => laser.inst),
+		...Pickups.map(pickup => pickup.inst),
+		...ArenaObstacles.map(obstacle => obstacle.sprite),
+		...FireZones.flatMap(zone => [zone.base, zone.flames]),
+	];
+	for (const sprite of sprites)
+	{
+		if (sprite.dead || !sprite.isVisible) continue;
+		objects.push([
+			sprite.uid, sprite.objectType.name, sprite.animationName, sprite.animationFrame,
+			Math.round(sprite.x), Math.round(sprite.y), Math.round(sprite.width), Math.round(sprite.height),
+			QuantizeAngle(sprite.angle), Math.round(sprite.opacity * 100) / 100,
+		]);
+	}
+	return {
+		sequence: ++match.sequence, cars, objects,
+		time: Math.ceil(GameTimeLeft), countdown: Math.ceil(match.countdown),
+		opening: match.opening,
+		event: CurrentEvent, nextEvent: NextEvent, eventTime: Math.ceil(EventTimeLeft), dark: DarkTarget,
+	};
+}
+
+function QuantizeAngle(value)
+{
+	return Math.round(value * 1000) / 1000;
+}
+
+function KeepOnlineFrame(frame)
+{
+	if (!NetworkMatch.frame || frame.sequence > NetworkMatch.frame.sequence)
+		NetworkMatch.frame = frame;
+}
+
+function RenderOnlineFrame(runtime, match)
+{
+	const frame = match.frame;
+	if (!frame) return;
+	const fresh = match.appliedFrame !== frame.sequence;
+	const first = match.appliedFrame === undefined;
+	const smooth = 1 - Math.exp(-24 * runtime.dt);
+	let index = 0;
+	for (const driver of match.drivers.values())
+	{
+		const { car, role } = driver;
+		const [x, y, angle, speed, hp, downed, visible, opacity, charge, angleOrLock, turn, left] = frame.cars[index++];
+		const blend = first || Math.hypot(car.x - x, car.y - y) > 200 ? 1 : smooth;
+		const rotation = OnlineAngleDelta(angle, car.angle);
+		car.x += (x - car.x) * blend;
+		car.y += (y - car.y) * blend;
+		car.angle += rotation * blend;
+		if (role === "monster") PoseMonsterWheels(car, turn);
+		else if (car.gun)
+		{
+			const mount = MountPoint(car);
+			car.gun.x = mount.x;
+			car.gun.y = mount.y;
+			car.gun.angle += OnlineAngleDelta(angleOrLock, car.gun.angle) * blend;
+		}
+		if (!fresh) continue;
+		car.hp = hp;
+		car.downed = Boolean(downed);
+		car.opacity = opacity;
+		driver.speed = speed;
+		driver.left = Boolean(left);
+		if (car.isVisible !== Boolean(visible)) SetMachineVisible(runtime, car, Boolean(visible));
+		if (role === "monster")
+		{
+			driver.boost = charge / 20;
+			driver.boostLocked = Boolean(angleOrLock);
+		}
+		else HunterData(car).ammo = charge;
+	}
+	UpdateEnemyWheels(runtime);
+	if (fresh)
+	{
+		if (match.appliedFrame && frame.event && frame.event !== CurrentEvent) PlayClip("effect_start.mp3", 0.35);
+		if (match.appliedFrame && frame.eventTime <= 5 && frame.eventTime !== EventTimeLeft) PlayClip("timer.mp3", 0.03);
+		GameTimeLeft = frame.time;
+		match.countdown = frame.countdown;
+		match.opening = frame.opening;
+		CurrentEvent = frame.event;
+		NextEvent = frame.nextEvent;
+		EventTimeLeft = frame.eventTime;
+		DarkTarget = frame.dark;
+		SyncOnlineObjects(runtime, frame.objects, match.replicas);
+		match.appliedFrame = frame.sequence;
+	}
+	for (const { sprite, x, y } of match.replicas.values())
+	{
+		sprite.x += (x - sprite.x) * smooth;
+		sprite.y += (y - sprite.y) * smooth;
+	}
+}
+
+function OnlineAngleDelta(target, current)
+{
+	return Math.atan2(Math.sin(target - current), Math.cos(target - current));
+}
+
+function SyncOnlineObjects(runtime, rows, replicas)
+{
+	const seen = new Set();
+	for (const [id, type, animation, frame, x, y, width, height, angle, opacity] of rows)
+	{
+		seen.add(id);
+		let replica = replicas.get(id);
+		if (!replica)
+		{
+			const sprite = runtime.objects[type].createInstance("Слой 0", x, y);
+			sprite.isCollisionEnabled = false;
+			sprite.isVisible = true;
+			if (animation === "HazardBase") sprite.moveToBottom();
+			if (animation === "HazardFlames") sprite.blendMode = "additive";
+			replica = { sprite };
+			replicas.set(id, replica);
+		}
+		replica.x = x;
+		replica.y = y;
+		const { sprite } = replica;
+		if (sprite.animationName !== animation) sprite.setAnimation(animation);
+		sprite.stopAnimation();
+		if (sprite.animationFrame !== frame) sprite.animationFrame = frame;
+		sprite.width = width;
+		sprite.height = height;
+		sprite.angle = angle;
+		sprite.opacity = opacity;
+	}
+	for (const [id, { sprite }] of replicas)
+	{
+		if (seen.has(id)) continue;
+		sprite.destroy();
+		replicas.delete(id);
+	}
+}
+
+function UpdateOnlineOverlay(match, observing, followed)
+{
+	const hud = match.hud;
+	const players = [...match.drivers.values()].map(({ id, car }) => {
+		const offset = car.online.role === "monster" ? HpBarOffset : 38;
+		const [x, y] = car.layer.layerToCssPx(car.x, car.y - offset - 9);
+		return { id, x, y, visible: !car.downed && car.isVisible };
+	});
+	hud.showNames(players, observing && match.waiting);
+	const role = PlayerIsMonster ? "Монстр" : "Охотник";
+	const start = match.opening ? "Подключение игроков…" : `Вы — ${role}. Старт через ${Math.ceil(match.countdown)}`;
+	hud.setStatus(match.countdown > 0 ? start : "");
+	hud.setControls({
+		open: match.menuOpen, target: followed?.name, waiting: match.waiting, spectate: observing,
+	});
+}
+
+function UpdateOnlineArenaHud(runtime)
+{
+	const observing = Player.downed;
+	const hunters = [...NetworkMatch.drivers.values()].filter(driver => driver.role === "hunter");
+	const living = CountActiveHunters(runtime);
+	ArenaHud.update({
+		timeLeft: Math.ceil(GameTimeLeft),
+		hunters: living,
+		hunterTotal: hunters.length,
+		lives: PlayerIsMonster ? living : Number(!observing),
+		livesTotal: PlayerIsMonster ? hunters.length : 1,
+		teamLives: PlayerIsMonster,
+		respawnStatus: observing ? "ВЫ ВЫБЫЛИ" : "",
+		currentEvent: CurrentEvent,
+		nextEvent: NetworkMatch.result ? "" : NextEvent,
+		eventTimeLeft: Math.ceil(EventTimeLeft),
+		warning: EventTimeLeft <= EventWarning,
+		boostCharge: PlayerIsMonster && !observing ? Math.round(Player.online.boost / BoostMax * 100) : null,
+		recovering: Player.online.boostLocked,
+		ammo: !PlayerIsMonster && !observing ? HunterData(Player).ammo : null,
+		ammoCapacity: CFG.AmmoCapacity,
+	});
+}
+
+function BuildArenaCover(runtime, round)
 {
 	const candidates = ArenaLayouts.filter((_, index) => index !== PreviousArenaLayout);
-	const layout = candidates[RandInt(0, candidates.length - 1)];
+	const layout = round ? ArenaLayouts[round.arena] : candidates[RandInt(0, candidates.length - 1)];
 	PreviousArenaLayout = ArenaLayouts.indexOf(layout);
-	const mirror = Math.random() < 0.5;
+	const mirror = round?.mirror ?? (Math.random() < 0.5);
 
 	for (const [model, left, y, width, height] of layout)
 	{
@@ -366,7 +943,7 @@ function SetArenaView(runtime, x, y, scale)
 // ===== Камера: следим за машиной, на скорости отдаляемся =====
 function UpdateCamera(runtime, car)
 {
-	const speed = Math.abs(car.wallSlide?.speed ?? car.behaviors.Машина?.speed ?? car.hunterSpeed ?? 0);
+	const speed = Math.abs(car.online?.speed ?? VehicleSpeed(car));
 	const t = Math.min(speed / SpeedMax, 1);                  // 0..1
 	let target = ZoomStart + (ZoomMin - ZoomStart) * t;       // целевой масштаб
 
@@ -391,6 +968,12 @@ function ResetCamera(runtime, car)
 function Tick(runtime)
 {
 	if (runtime.dt <= 0) return;
+	if (NetworkMatch)
+	{
+		TickOnlineArena(runtime);
+		return;
+	}
+	if (ReturningFromOnlineMatch) return;
 	UpdateEffects(runtime);
 	if (RoundResult)
 	{
@@ -433,6 +1016,11 @@ function Tick(runtime)
 // ===== Полоски здоровья =====
 // На макете лежит один спрайт «ПолоскаЗдоровья» — образец.
 // Делаем из него по полоске на каждую машину, а сам образец убираем.
+function ArenaCars(runtime)
+{
+	return [...runtime.objects.car.instances(), ...runtime.objects.enemy.instances()];
+}
+
 function CreateHealthBars(runtime)
 {
 	const Bar = runtime.objects.ПолоскаЗдоровья;
@@ -441,7 +1029,7 @@ function CreateHealthBars(runtime)
 	const sample = Bar.getFirstInstance();
 	if (!sample) return;
 
-	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()];
+	const cars = ArenaCars(runtime);
 	for (const car of cars)
 	{
 		if (!car) continue;
@@ -450,7 +1038,7 @@ function CreateHealthBars(runtime)
 		bar.height = HpBarHeight - 4;
 		bar.owner = car;
 		car.healthBar = bar;
-		const monster = car === cars[0];
+		const monster = car.objectType === runtime.objects.car;
 		const frame = Bar.createInstance(car.layer.name, car.x, car.y - (monster ? HpBarOffset : 38));
 		frame.setAnimation("Animation 1");
 		frame.width = monster ? HpBarWidth : 48;
@@ -481,8 +1069,8 @@ function UpdateHealthBars(runtime)
 			continue;
 		}
 
-		const monster = car === runtime.objects.car.getFirstInstance();
-		const part = monster ? HP / HPMax : car.hp / EnemyMaxHp;
+		const monster = car.objectType === runtime.objects.car;
+		const part = monster ? (car.online ? car.hp : HP) / HPMax : car.hp / EnemyMaxHp;
 		const frame = bar.frame;
 		frame.x = car.x;
 		frame.y = car.y - (monster ? HpBarOffset : 38);
@@ -511,16 +1099,25 @@ function ApplyPush(runtime)
 	}
 }
 
-function DamageHunter(runtime, hunter, damage)
+function DamageHunter(runtime, hunter, damage, attacker)
 {
 	if (hunter.downed || hunter.dead || hunter.respawnProtection > 0 || hunter.shieldLeft > 0) return;
 	hunter.hp = Math.max(0, hunter.hp - damage);
-	if (hunter.hp <= 0) KillHunter(runtime, hunter);
+	if (hunter.hp <= 0)
+	{
+		if (hunter.online) RecordOnlineElimination(hunter, attacker);
+		KillHunter(runtime, hunter);
+	}
 }
 
 function UpdateArenaHud(runtime)
 {
 	if (!ArenaHud) return;
+	if (NetworkMatch?.hud)
+	{
+		UpdateOnlineArenaHud(runtime);
+		return;
+	}
 	const hunters = runtime.objects.enemy.getAllInstances();
 	const waiting = hunters.filter(hunter => !hunter.dead && hunter.downed && hunter.lives > 0);
 	let respawnStatus = "";
@@ -552,29 +1149,47 @@ function UpdateArenaHud(runtime)
 }
 
 // ===== Управление: WASD или стрелки =====
-function Controls(runtime, car)	
+function ReadDrivingInput(runtime)
+{
+	const key = runtime.keyboard;
+	return (key.isKeyDown("KeyW") || key.isKeyDown("ArrowUp") ? InputButton.up : 0)
+		| (key.isKeyDown("KeyS") || key.isKeyDown("ArrowDown") ? InputButton.down : 0)
+		| (key.isKeyDown("KeyA") || key.isKeyDown("ArrowLeft") ? InputButton.left : 0)
+		| (key.isKeyDown("KeyD") || key.isKeyDown("ArrowRight") ? InputButton.right : 0)
+		| (key.isKeyDown("ShiftLeft") || key.isKeyDown("ShiftRight") ? InputButton.boost : 0)
+		| (key.isKeyDown("Space") ? InputButton.brake : 0);
+}
+
+function Controls(runtime, car, buttons = ReadDrivingInput(runtime))
 {
 	if (car.downed) return;   // взорванной машиной не управляем
 
-	const key = runtime.keyboard;
-	const up    = key.isKeyDown("KeyW") || key.isKeyDown("ArrowUp");
-	const down  = key.isKeyDown("KeyS") || key.isKeyDown("ArrowDown");
-	const left  = key.isKeyDown("KeyA") || key.isKeyDown("ArrowLeft");
-	const right = key.isKeyDown("KeyD") || key.isKeyDown("ArrowRight");
-	const shift = key.isKeyDown("ShiftLeft") || key.isKeyDown("ShiftRight");
-	const brake = key.isKeyDown("Space");
+	const up = Boolean(buttons & InputButton.up);
+	const down = Boolean(buttons & InputButton.down);
+	const left = Boolean(buttons & InputButton.left);
+	const right = Boolean(buttons & InputButton.right);
+	const shift = Boolean(buttons & InputButton.boost);
+	const brake = Boolean(buttons & InputButton.brake);
 
-	if (runtime.dt > 0) UpdateEngine(up, down, car.wallSlide?.speed ?? car.behaviors.Машина?.speed ?? Math.abs(car.hunterSpeed ?? 0));
+	if (runtime.dt > 0 && !car.online) UpdateEngine(up, down, VehicleSpeed(car));
 
 	// машина — через поведение «Машина»
 	const drive = car.behaviors.Машина;
 	if (drive)
 	{
 		car.normalMaxSpeed ??= drive.maxSpeed;
-		const boost = shift && up && !down && !brake && !BoostLocked;
-		BoostLeft = Math.max(0, Math.min(BoostMax, BoostLeft + (boost ? -runtime.dt : runtime.dt)));
-		if (BoostLeft === 0) BoostLocked = true;
-		if (BoostLeft === BoostMax) BoostLocked = false;
+		const boost = shift && up && !down && !brake && !(car.online?.boostLocked ?? BoostLocked);
+		const charge = Math.max(0, Math.min(BoostMax, (car.online?.boost ?? BoostLeft) + (boost ? -runtime.dt : runtime.dt)));
+		if (car.online)
+		{
+			car.online.boost = charge;
+			if (charge === 0 || charge === BoostMax) car.online.boostLocked = charge === 0;
+		}
+		else
+		{
+			BoostLeft = charge;
+			if (charge === 0 || charge === BoostMax) BoostLocked = charge === 0;
+		}
 		drive.maxSpeed = car.normalMaxSpeed * (boost ? BoostFactor : 1);
 
 		if (car.wallSlide)
@@ -599,6 +1214,11 @@ function Controls(runtime, car)
 	}
 
 	DrivePlayerHunter(runtime, car, Number(up) - Number(down), Number(right) - Number(left), brake);
+}
+
+function VehicleSpeed(car)
+{
+	return car.wallSlide?.speed ?? car.behaviors.Машина?.speed ?? Math.abs(car.hunterSpeed ?? 0);
 }
 
 function DrivePlayerHunter(runtime, hunter, throttle, steering, braking)
@@ -1045,10 +1665,25 @@ function UpdateWheels(runtime, car, left, right)
 	if (right) target =  WheelMaxTurn;
 
 	// плавно доворачиваем колёса к нужному углу
-	WheelTurn += (target - WheelTurn) * Math.min(1, runtime.dt * 10);
+	const previous = car.online?.wheelTurn ?? WheelTurn;
+	const turn = previous + (target - previous) * Math.min(1, runtime.dt * 10);
 
+	if (car.online)
+	{
+		car.online.wheelTurn = turn;
+		PoseMonsterWheels(car, turn);
+		return;
+	}
+
+	WheelTurn = turn;
 	for (const wheel of runtime.objects.Колесо?.instances() ?? [])
 		wheel.angle = car.angle + WheelTurn * Math.PI / 180;
+}
+
+function PoseMonsterWheels(car, turn)
+{
+	for (const wheel of car.children())
+		if (wheel.objectType.name === "Колесо") wheel.angle = car.angle + turn * Math.PI / 180;
 }
 
 // ===== Колёса охотников =====
@@ -1135,14 +1770,20 @@ function CheckHits(runtime, car)
 	const vy = car.wallSlide?.vy ?? drive.vectorY;
 	const speed = Math.hypot(vx, vy);
 	let retention = 1;
+	const contacts = car.online ? (car.ramContacts ??= new Set()) : null;
 
 	for (const enemy of runtime.objects.enemy.instances())
 	{
-		enemy.ramCooldown = Math.max(0, (enemy.ramCooldown ?? 0) - runtime.dt);
+		if (!contacts) enemy.ramCooldown = Math.max(0, (enemy.ramCooldown ?? 0) - runtime.dt);
 
 		const touching = !enemy.downed && car.testOverlap(enemy);
-		const firstContact = touching && !enemy.ramContact;
-		enemy.ramContact = touching;
+		const firstContact = touching && !(contacts ? contacts.has(enemy) : enemy.ramContact);
+		if (contacts)
+		{
+			if (touching) contacts.add(enemy);
+			else contacts.delete(enemy);
+		}
+		else enemy.ramContact = touching;
 		if (!firstContact) continue;
 		const angle = AngleFromTo(car, enemy);
 		const forwardX = Math.cos(angle);
@@ -1156,7 +1797,7 @@ function CheckHits(runtime, car)
 		enemy.pushX = Math.cos(angle) * pushSpeed;
 		enemy.pushY = Math.sin(angle) * pushSpeed;
 		if (Math.abs(car.wallSlide?.speed ?? drive.speed) >= RamMinSpeed && approach >= RamMinClosingSpeed && closingSpeed >= RamMinClosingSpeed)
-			DamageHunter(runtime, enemy, closingSpeed * RamDamage);
+			DamageHunter(runtime, enemy, closingSpeed * RamDamage, car);
 	}
 	if (retention < 1)
 	{
@@ -1168,9 +1809,11 @@ function CheckHits(runtime, car)
 // ===== Неуязвимость: машина полупрозрачная =====
 function UpdateInvuln(runtime, car)
 {
-	if (Invuln > 0)
+	const shield = car.online?.shield ?? Invuln;
+	if (shield > 0)
 	{
-		Invuln -= runtime.dt;
+		if (car.online) car.online.shield = Math.max(0, shield - runtime.dt);
+		else Invuln -= runtime.dt;
 		car.opacity = 0.5;
 	}
 	else
@@ -1379,7 +2022,7 @@ function UpdateEvents(runtime)
 	if (NextEvent && seconds <= 5 && seconds !== before) PlayClip("timer.mp3", 0.03);
 }
 
-function UpdateArenaEffects(runtime, car)
+function UpdateArenaEffects(runtime, car, updateLighting = true)
 {
 	if (CurrentEvent)
 	{
@@ -1392,7 +2035,7 @@ function UpdateArenaEffects(runtime, car)
 	}
 	if (CurrentEvent === EVENT_WALLS) UpdateArenaObstacles(runtime);
 	if (CurrentEvent === EVENT_FIRE) UpdateFire(runtime, car);
-	UpdateDarkness(runtime);
+	if (updateLighting) UpdateDarkness(runtime);
 }
 
 function StartEvent(runtime, name)
@@ -1597,7 +2240,7 @@ function CreateDarkness(runtime)
 	Dark.opacity = 0;
 
 	// фары — по одной на каждую машину
-	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()];
+	const cars = ArenaCars(runtime);
 	for (const car of cars)
 	{
 		if (!car) continue;
@@ -1724,7 +2367,7 @@ function SpawnArenaObstacles(runtime)
 {
 	const type = runtime.objects.ArenaObstacle;
 	if (!type) return;
-	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()];
+	const cars = ArenaCars(runtime);
 	const carBounds = cars.filter(car => car && !car.dead && !car.downed).map(car => car.getBoundingBox());
 	const wallBounds = Instances(runtime, CFG.WallType).map(wall => wall.getBoundingBox());
 	const pool = [...ObstacleTypes, ...ObstacleTypes];
@@ -1806,8 +2449,7 @@ function ArenaEventOpacity()
 
 function UpdateArenaObstacles(runtime)
 {
-	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()]
-		.filter(car => car && !car.dead && !car.downed);
+	const cars = ArenaCars(runtime).filter(car => !car.dead && !car.downed);
 	const opacity = ArenaEventOpacity();
 
 	for (const obstacle of ArenaObstacles)
@@ -1861,7 +2503,7 @@ function CheckMonsterWallContact(runtime, car)
 	if (!speed)
 	{
 		car.wallSlide = null;
-		if (PlayerIsMonster) drive.turnWhileStopped = false;
+		if (car.online || PlayerIsMonster) drive.turnWhileStopped = false;
 		return;
 	}
 
@@ -1874,7 +2516,7 @@ function CheckMonsterWallContact(runtime, car)
 	{
 		if (slide) drive.speed = speed;
 		car.wallSlide = null;
-		if (PlayerIsMonster) drive.turnWhileStopped = false;
+		if (car.online || PlayerIsMonster) drive.turnWhileStopped = false;
 		return;
 	}
 
@@ -1919,7 +2561,7 @@ function SpawnFire(runtime)
 {
 	const type = runtime.objects.Огонь;
 	if (!type) return;
-	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()];
+	const cars = ArenaCars(runtime);
 	const carBounds = cars.filter(car => car && !car.dead && !car.downed).map(car => car.getBoundingBox());
 	const fixedBounds = Instances(runtime, CFG.WallType).map(wall => wall.getBoundingBox());
 	for (const pickup of Pickups)
@@ -1978,7 +2620,8 @@ function UpdateFire(runtime, car)
 	const damage = FireDamageFraction * activeTime * Math.min(1, EventDurationLeft / ArenaEffectFadeTime);
 	if (damage <= 0) return;
 
-	if (!car.downed && InFire(car)) DamageMonster(runtime, HPMax * damage);
+	for (const monster of car ? [car] : LiveMonsters(runtime))
+		if (!monster.downed && InFire(monster)) DamageMonster(runtime, HPMax * damage, monster);
 	for (const hunter of runtime.objects.enemy.instances())
 	{
 		if (InFire(hunter)) DamageHunter(runtime, hunter, EnemyMaxHp * damage);
@@ -2189,7 +2832,7 @@ function KillHunter(runtime, hunter)
 	PlayDeathFx(runtime, hunter, false, () =>
 	{
 		if (hunter.dead || !hunter.downed) return;        // уже исчез или успел возродиться
-		if (out) hunter.destroy();
+		if (out && !hunter.online) hunter.destroy();
 		else SetMachineVisible(runtime, hunter, false);   // до возрождения
 	});
 }
@@ -2229,7 +2872,7 @@ function SetMachineVisible(runtime, machine, visible)
 		if (light.owner === machine) light.opacity = visible ? 1 : 0;
 
 	// детали, прикреплённые к Монстру (колёса и т.п.)
-	if (machine === runtime.objects[CFG.MonsterType]?.getFirstInstance())
+	if (!machine.online && machine === runtime.objects[CFG.MonsterType]?.getFirstInstance())
 		for (const typeName of MonsterPartTypes)
 			for (const part of runtime.objects[typeName]?.instances() ?? [])
 				part.isVisible = visible;
@@ -2408,7 +3051,7 @@ function PlayDeathFx(runtime, machine, isMonster, onHide)
 	else
 	{
 		PlayClip("explosion.mp3", 0.45);
-		if (!GetRoundWinner(runtime)) PlayClip("success.mp3", 0.25);
+		if (!NetworkMatch && !GetRoundWinner(runtime)) PlayClip("success.mp3", 0.25);
 	}
 	SpawnDebris(runtime, x, y, layerName, isMonster);   // обломки — первыми, чтобы взрыв рисовался поверх
 	SpawnExplosion(runtime, x, y, layerName, onHide);
@@ -2532,9 +3175,9 @@ function UpdateEffects(runtime)
 // ===== Гибель Монстра =====
 // Монстра не удаляем (код в десятке мест берёт его через getFirstInstance), а «выключаем»:
 // без столкновений, езды, цели для охотников и лучей. После взрыва он скрывается.
-function KillMonster(runtime)
+function KillMonster(runtime, specific)
 {
-	const monster = runtime.objects[CFG.MonsterType]?.getFirstInstance();
+	const monster = specific ?? runtime.objects[CFG.MonsterType]?.getFirstInstance();
 	if (!monster || monster.downed) return;   // уже взрывается — второй раз не надо
 
 	monster.downed = true;
@@ -2626,13 +3269,14 @@ function UpdatePickups(runtime, car)
 	}
 
 	// подбирать могут Монстр и живые охотники (взорванные и ждущие возрождения — нет)
-	const machines = [car, ...Instances(runtime, CFG.HunterType).filter(h => !h.downed && !h.dead)];
+	const machines = car ? [car, ...Instances(runtime, CFG.HunterType).filter(h => !h.downed && !h.dead)]
+		: ArenaCars(runtime).filter(machine => !machine.dead && !machine.downed);
 
 	// щит охотников: таймер, Монстр его не таранит, огонь не отнимает hp.
 	// (у Монстра щит — это общая Invuln, её уже считают UpdateInvuln и DamageMonster)
 	for (const m of machines)
 	{
-		if (m === car || !(m.shieldLeft > 0)) continue;
+		if (m === car || m.online?.role === "monster" || !(m.shieldLeft > 0)) continue;
 
 		m.shieldLeft -= dt;
 		m.ramCooldown = Math.max(m.ramCooldown ?? 0, 0.1);
@@ -2667,8 +3311,8 @@ function UpdatePickups(runtime, car)
 // может ли машина взять пикап прямо сейчас
 function CanTakePickup(car, machine, pickup)
 {
-	const isMonster = (machine === car);
-	const hp  = isMonster ? HP : machine.hp;
+	const isMonster = machine === car || machine.online?.role === "monster";
+	const hp  = machine === car ? HP : machine.hp;
 	const max = isMonster ? HPMax : EnemyMaxHp;
 
 	if (hp <= 0) return false;                   // уже уничтожена
@@ -2684,13 +3328,19 @@ function CanTakePickup(car, machine, pickup)
 function HealMachine(car, machine, fraction)
 {
 	if (machine === car) HP = Math.min(HPMax, HP + HPMax * fraction);
-	else machine.hp = Math.min(EnemyMaxHp, machine.hp + EnemyMaxHp * fraction);
+	else
+	{
+		const max = machine.online?.role === "monster" ? HPMax : EnemyMaxHp;
+		machine.hp = Math.min(max, machine.hp + max * fraction);
+	}
 }
 
 // сколько секунд щита осталось у машины
 function ShieldLeft(car, machine)
 {
-	return (machine === car) ? Invuln : (machine.shieldLeft ?? 0);
+	if (machine === car) return Invuln;
+	if (machine.online?.role === "monster") return machine.online.shield;
+	return machine.shieldLeft ?? 0;
 }
 
 // включает щит на seconds секунд
@@ -2701,6 +3351,11 @@ function ShieldMachine(car, machine, seconds)
 		// Монстр: общая неуязвимость игры. DamageMonster не пропускает урон (лазер и огонь),
 		// а UpdateInvuln делает машину полупрозрачной
 		Invuln = Math.max(Invuln, seconds);
+		return;
+	}
+	if (machine.online?.role === "monster")
+	{
+		machine.online.shield = Math.max(machine.online.shield, seconds);
 		return;
 	}
 
@@ -2737,7 +3392,7 @@ function PlacePickup(runtime, inst)
 {
 	const layout = runtime.layout;
 	const walls = Instances(runtime, CFG.WallType);
-	const machines = [runtime.objects.car.getFirstInstance(), ...Instances(runtime, CFG.HunterType)];
+	const machines = ArenaCars(runtime);
 
 	for (let i = 0; i < PickupTries; i++)
 	{
@@ -2862,7 +3517,7 @@ function HunterData(h)
 		s = {
 			ammo: CFG.AmmoCapacity,
 			refillIn: CFG.AmmoRefillInterval,
-			cooldown: h === Player ? 0 : Rand(0.9, 2.2),
+			cooldown: h === Player || h.online ? 0 : Rand(0.9, 2.2),
 			burstLeft: 0,
 			burstSpread: CFG.SpreadMax,
 			aim: null,
@@ -3055,8 +3710,13 @@ function UpdatePlayerWeapon(runtime, hunter, state)
 	if (!mouse) return;
 	const [x, y] = mouse.getMousePosition(hunter.layer.name);
 	const mount = MountPoint(hunter);
-	state.aim = Math.atan2(y - mount.y, x - mount.x);
-	if (!mouse.isMouseButtonDown(0) || state.cooldown > 0 || state.ammo === 0) return;
+	AimPlayerWeapon(runtime, hunter, state, Math.atan2(y - mount.y, x - mount.x), mouse.isMouseButtonDown(0));
+}
+
+function AimPlayerWeapon(runtime, hunter, state, aim, shooting)
+{
+	state.aim = aim;
+	if (!shooting || state.cooldown > 0 || state.ammo === 0) return;
 	Fire(runtime, hunter, state, state.aim);
 	state.cooldown = CFG.ShotGapMin;
 }
@@ -3135,6 +3795,7 @@ function Fire(runtime, hunter, st, angle)
 	const my = mount.y + Math.sin(angle) * CFG.GunMuzzle;
 
 	PlayClip("gun_shot" + NextShotSound + ".mp3", 0.18);
+	if (hunter.online) Room.SendEvent({ type: "shot", sound: NextShotSound });
 	NextShotSound = NextShotSound % 3 + 1;
 	st.ammo--;
 	st.refillIn = CFG.AmmoRefillInterval;
@@ -3145,7 +3806,7 @@ function Fire(runtime, hunter, st, angle)
 	const inst = type.createInstance(hunter.layer.name, mx, my);
 	inst.angle = angle;
 
-	lasers.push({ inst, x: mx, y: my, dx: Math.cos(angle), dy: Math.sin(angle), travelled: 0 });
+	lasers.push({ inst, x: mx, y: my, dx: Math.cos(angle), dy: Math.sin(angle), travelled: 0, attacker: hunter });
 }
 
 // ===== Полёт лучей: проверяем отрезок, пройденный за кадр =====
@@ -3175,15 +3836,27 @@ function UpdateLasers(runtime, dt)
 
 		// ближайший Монстр на пути
 		let tMonster = Infinity;
+		let hitMonster;
 		for (const m of monsters)
 		{
+			if (m.downed) continue;
 			const t = SegmentHit(m, x1, y1, x2, y2);
-			if (t !== null && t < tMonster) tMonster = t;
+			if (t === null || t >= tMonster) continue;
+			tMonster = t;
+			hitMonster = m;
 		}
 
 		if (tMonster !== Infinity && tMonster <= tWall)   // Монстр оказался раньше стены — попадание
 		{
-			if (!RoundResult && LaserHitCooldown === 0 && Invuln <= 0)
+			if (hitMonster.online)
+			{
+				if (hitMonster.online.laserCooldown === 0 && hitMonster.online.shield === 0)
+				{
+					DamageMonster(runtime, CFG.LaserDamage, hitMonster, l.attacker);
+					hitMonster.online.laserCooldown = LaserHitInterval;
+				}
+			}
+			else if (!RoundResult && LaserHitCooldown === 0 && Invuln <= 0)
 			{
 				DamageMonster(runtime, CFG.LaserDamage);
 				LaserHitCooldown = LaserHitInterval;
@@ -3211,8 +3884,19 @@ function UpdateLasers(runtime, dt)
 }
 
 // попадание лазера снимает HP Монстра (общий HP игры)
-function DamageMonster(runtime, damage)
+function DamageMonster(runtime, damage, monster, attacker)
 {
+	if (monster?.online)
+	{
+		if (monster.downed || monster.online.shield > 0) return;
+		monster.hp = Math.max(0, monster.hp - damage);
+		if (monster.hp === 0)
+		{
+			RecordOnlineElimination(monster, attacker);
+			KillMonster(runtime, monster);
+		}
+		return;
+	}
 	if (Invuln > 0 || HP <= 0) return;   // пока машина неуязвима (или уже взорвана), урон не проходит
 
 	HP = Math.max(0, HP - damage);

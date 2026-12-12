@@ -1,6 +1,6 @@
 {
 	"projectFormatVersion": 1,
-	"savedWithRelease": 50604,
+	"savedWithRelease": 50602,
 	"name": "Новый проект",
 	"runtime": "c3",
 	"useWorker": "no",
@@ -24,6 +24,13 @@
 			"type": "plugin",
 			"id": "Mouse",
 			"name": "Мышь",
+			"author": "Scirra",
+			"bundled": false
+		},
+		{
+			"type": "plugin",
+			"id": "Multiplayer",
+			"name": "Multiplayer",
 			"author": "Scirra",
 			"bundled": false
 		},
@@ -96,6 +103,7 @@
 			"КнопкаОхотника",
 			"КнопкаМиника",
 			"Мышь",
+			"Multiplayer",
 			"ТайловыйФон",
 			"Спрайт",
 			"ТайловыйФон2",
@@ -167,6 +175,22 @@
 					"name": "main-menu.js",
 					"type": "application/javascript",
 					"sid": 365810492307514,
+					"script-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "multiplayer-room.js",
+					"type": "application/javascript",
+					"sid": 571498412638062,
+					"script-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "multiplayer-ui.js",
+					"type": "application/javascript",
+					"sid": 737102665485913,
 					"script-info": {
 						"purpose": "none"
 					}

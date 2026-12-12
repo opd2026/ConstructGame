@@ -1,0 +1,12 @@
+{
+	"name": "Multiplayer",
+	"plugin-id": "Multiplayer",
+	"sid": 168932613895772,
+	"singleglobal-inst": {
+		"type": "Multiplayer",
+		"properties": {},
+		"uid": 212,
+		"sid": 882639472170582,
+		"tags": ""
+	}
+}

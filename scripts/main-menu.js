@@ -1,3 +1,5 @@
+import { BindRoomMenu, MountOnlineArena as MountOnlineOverlay, RoomMenuStyles } from "./multiplayer-ui.js";
+
 const Headlines = [
 	"ARENA 07 CLOSED AFTER BLACK FOG", "TRACKSIDE DRONES REPORT SIGNAL LOSS",
 	"CHROME DISTRICT IMPOSES NIGHT CURFEW", "HUNTER CONVOY ENTERS SECTOR 09",
@@ -69,6 +71,9 @@ h1 canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
 .action { --accent:var(--cyan); padding:0; border:0; background:none; text-align:initial; }
 .action:nth-of-type(2) { --accent:var(--pink); }
 .action:nth-of-type(3) { --accent:var(--red); }
+[data-panel="home"] [data-action="online"] { --accent:var(--cyan); }
+[data-panel="home"] [data-action="options"] { --accent:var(--pink); }
+[data-panel="home"] [data-action="exit"] { --accent:var(--red); }
 .face { min-height:3.35rem; padding:.65rem .85rem; display:grid;
 	grid-template-columns:2.2rem 1fr 2.2rem; align-items:center; text-align:center;
 	border:1px solid var(--accent); border-radius:2px; background:#090b12dd;
@@ -227,7 +232,7 @@ const ArenaHudStyles = `
 }
 `;
 
-export function MountArenaHud(onPause, lifeIcons) {
+export function MountArenaHud(onPause, lifeIcons, online = false) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	root.innerHTML = `
@@ -235,7 +240,7 @@ export function MountArenaHud(onPause, lifeIcons) {
 		<div class="arena-hud" aria-label="Информация о раунде">
 			<div class="hud-panel hud-round">
 				<div><p class="hud-label">РАУНД</p><time class="hud-time"></time></div>
-				<button type="button" class="hud-pause" title="Пауза (Esc)">Ⅱ ПАУЗА</button>
+				<button type="button" class="hud-pause" title="${online ? "Меню матча" : "Пауза"} (Esc)">${online ? "МЕНЮ" : "Ⅱ ПАУЗА"}</button>
 				<div class="hud-hunters">Охотники <b></b></div>
 				<div class="hud-lives">
 					<span class="hud-label"></span>
@@ -409,12 +414,16 @@ export function MountRoundDialog({ state, result = null, onResume, onMenu, backg
 	};
 }
 
+export function MountOnlineArena(options) {
+	return MountOnlineOverlay(options, Styles + RoundDialogStyles, Action);
+}
+
 export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxLives, musicVolume, effectsVolume,
-	onCount, onLives, onMusicVolume, onEffectsVolume, onPlay, onInteract, onStandby, footage }) {
+	onCount, onLives, onMusicVolume, onEffectsVolume, onPlay, onInteract, onStandby, footage, online }) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	root.innerHTML = `
-		<style>${Styles}</style>
+		<style>${Styles}${RoomMenuStyles}</style>
 		<div class="screen">
 			<div class="backdrop" aria-hidden="true"></div>
 			<div class="scan" aria-hidden="true"></div>
@@ -435,8 +444,9 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 				<div class="panel" data-panel="home">
 					<p class="legend">SELECT TRANSMISSION</p>
 					${Action("start", "START", "01", "››", "Начать")}
-					${Action("options", "OPTIONS", "02", "+", "Настройки")}
-					${Action("exit", "EXIT", "03", "×", "Выход")}
+					${Action("online", "СЕТЕВАЯ ИГРА", "02", "››")}
+					${Action("options", "OPTIONS", "03", "+", "Настройки")}
+					${Action("exit", "EXIT", "04", "×", "Выход")}
 				</div>
 				<div class="panel" data-panel="roles" hidden>
 					<p class="legend">ВЫБЕРИТЕ РОЛЬ</p>
@@ -448,8 +458,36 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 				</div>
 				<div class="panel" data-panel="options" hidden>
 					<h2 class="legend">НАСТРОЙКИ</h2>
+					<label class="online-field" for="player-name">Имя для сетевой игры
+						<input id="player-name" type="text" maxlength="24" autocomplete="nickname">
+					</label>
 					${Range("music-volume", "Музыка", 0, 100)}
 					${Range("effects-volume", "Звуковые эффекты", 0, 100)}
+					${Action("back", "НАЗАД", "", "‹")}
+				</div>
+				<div class="panel" data-panel="online" hidden>
+					<h2 class="legend">СЕТЕВАЯ ИГРА</h2>
+					<form class="online-form">
+						<label class="online-field" for="online-code">Код комнаты
+							<input id="online-code" type="text" maxlength="6" required
+								autocomplete="off" autocapitalize="characters" spellcheck="false">
+						</label>
+						${Action("join-online", "ВОЙТИ ПО КОДУ", "", "›", "Войти по коду", "submit")}
+						${Action("create-online", "СОЗДАТЬ КОМНАТУ", "", "›", "Создать комнату")}
+					</form>
+					<div class="online-lobby" hidden>
+						<label class="online-field" for="room-share-code">Код для приглашения</label>
+						<div class="online-share">
+							<input id="room-share-code" readonly>
+							<button type="button" class="online-copy">Скопировать</button>
+						</div>
+						<p class="online-copy-status" role="status"></p>
+						<div class="online-roster-heading"><span>Игроки</span><span class="online-room-count"></span></div>
+						<ul aria-label="Игроки в комнате"></ul>
+						${Action("start-online", "Начать раунд", "", "›")}
+					</div>
+					<p class="online-status" role="status"></p>
+					${Action("leave-online", "Покинуть комнату", "", "×")}
 					${Action("back", "НАЗАД", "", "‹")}
 				</div>
 				<div class="panel" data-panel="exit" hidden>
@@ -467,6 +505,10 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 			</footer>
 		</div>`;
 	const find = selector => root.querySelector(selector);
+	const name = find("#player-name");
+	name.value = online.name;
+	name.addEventListener("input", () => online.onName(name.value));
+	const updateRoom = BindRoomMenu(root, online);
 	const screen = find(".screen");
 	const track = find(".track");
 	const preference = matchMedia("(prefers-reduced-motion: reduce)");
@@ -563,8 +605,11 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 		if (!button) return;
 		onInteract();
 		const action = button.dataset.action;
-		if (action === "back") ShowPanel("home", previousAction);
-		if (action === "start" || action === "options" || action === "exit") {
+		if (action === "back") {
+			if (activePanel === "online") online.onLeave();
+			ShowPanel("home", previousAction);
+		}
+		if (action === "start" || action === "options" || action === "exit" || action === "online") {
 			previousAction = action;
 			ShowPanel(action === "start" ? "roles" : action);
 		}
@@ -576,10 +621,13 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 	function OnMenuKeydown(event) {
 		if (event.key === "Escape" && activePanel !== "home") {
 			event.preventDefault();
+			if (activePanel === "online") online.onLeave();
 			ShowPanel("home", previousAction);
 		}
 		if (root.activeElement?.matches("input") || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
-		const buttons = [...find(`[data-panel="${activePanel}"]`).querySelectorAll("button")];
+		const buttons = [...find(`[data-panel="${activePanel}"]`).querySelectorAll("button")]
+			.filter(button => !button.disabled && button.getClientRects().length && !button.closest("[inert]"));
+		if (!buttons.length) return;
 		const index = buttons.indexOf(root.activeElement);
 		event.preventDefault();
 		const step = event.key === "ArrowDown" ? 1 : -1;
@@ -595,14 +643,15 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 	resize.observe(find(".ticker"));
 	document.addEventListener("keydown", OnMenuKeydown);
 	preference.addEventListener("change", SyncMotion);
-	ShowPanel("home", "start");
+	updateRoom(online.state);
+	ShowPanel(online.state.message ? "online" : "home", online.state.message ? "create-online" : "start");
 	footage?.then(url => {
 		if (!host.isConnected) return;
 		video = CreateFootage(find(".backdrop"), url);
 		SyncMotion();
 	}).catch(error => console.warn("Menu footage unavailable", error));
 
-	return () => {
+	const remove = () => {
 		cancelAnimationFrame(frame);
 		document.removeEventListener("keydown", OnMenuKeydown);
 		preference.removeEventListener("change", SyncMotion);
@@ -610,6 +659,7 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 		video?.pause();
 		host.remove();
 	};
+	return { remove, updateRoom };
 }
 
 function Range(id, label, min, max) {
@@ -641,8 +691,8 @@ function BindRange(input, value, update, unit = "") {
 	});
 }
 
-function Action(action, text, number, arrow, label = text) {
-	return `<button class="action" type="button" data-action="${action}" aria-label="${label}">
+function Action(action, text, number, arrow, label = text, type = "button") {
+	return `<button class="action" type="${type}" data-action="${action}" aria-label="${label}">
 		<span class="face"><small aria-hidden="true">${number}</small>${text}<small aria-hidden="true">${arrow}</small></span>
 	</button>`;
 }
