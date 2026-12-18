@@ -429,6 +429,86 @@
 					"file-info": {
 						"purpose": "none"
 					}
+				},
+				{
+					"name": "frame.png",
+					"type": "image/png",
+					"sid": 832941670310530,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "ui_alert_banner.png",
+					"type": "image/png",
+					"sid": 832941670310531,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "ui_victory_screen.png",
+					"type": "image/png",
+					"sid": 832941670310532,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "ui_defeat_screen.png",
+					"type": "image/png",
+					"sid": 832941670310533,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "monster-frame.png",
+					"type": "image/png",
+					"sid": 832941670310534,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "monster-fill.png",
+					"type": "image/png",
+					"sid": 832941670310535,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "monster-track.png",
+					"type": "image/png",
+					"sid": 832941670310536,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "hunter-track.png",
+					"type": "image/png",
+					"sid": 832941670310537,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "hunter-fill.png",
+					"type": "image/png",
+					"sid": 832941670310538,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "hud-orbitron.ttf",
+					"type": "font/ttf",
+					"sid": 832941670310539,
+					"file-info": {
+						"purpose": "none"
+					}
 				}
 			],
 			"subfolders": []

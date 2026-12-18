@@ -1,4 +1,4 @@
-import { MountArenaHud, MountChannelTransition, MountMainMenu, MountRoundDialog } from "./main-menu.js";
+import { LoadInterfaceAssets, MountArenaHud, MountChannelTransition, MountMainMenu, MountRoundDialog } from "./main-menu.js";
 
 // ===== Переменные игры =====
 const HPMax = 4;     // жизни монстра
@@ -54,9 +54,8 @@ const WallGlanceMinTangent = 0.4;
 const MaxHunterPushSpeed = 210;
 
 // ===== Полоски здоровья над машинами =====
-const HpBarWidth = 66;    // ширина полоски
-const HpBarHeight = 7;    // высота полоски
-const HpBarOffset = 60;   // на сколько выше центра машины
+const MonsterBarWidth = 88;
+const HunterBarWidth = 58;
 
 // ===== Имена макетов =====
 const MENU_LAYOUT = "Меню";
@@ -95,12 +94,13 @@ let ArenaViewBounds;
 // ===== Запуск =====
 runOnStartup(async runtime =>
 {
+	LoadInterfaceAssets(runtime.assets);
 	// --- Макеты ---
 	// У кнопок Construct шрифт задаётся через CSS.
 	runtime.addEventListener("instancecreate", ({ instance }) =>
 	{
 		if (instance.objectType.name.startsWith("Кнопка"))
-			instance.setCssStyle("font-family", '"Orbitron-VariableFont_wght", Arial, sans-serif');
+			instance.setCssStyle("font-family", 'Orbitron, "Bahnschrift", Arial, sans-serif');
 	});
 	runtime.getLayout(MENU_LAYOUT).addEventListener("afterlayoutstart", () => StartMenu(runtime));
 	runtime.getLayout(GAME_LAYOUT).addEventListener("afterlayoutstart", () => StartGame(runtime));
@@ -301,10 +301,7 @@ function SetupPopup(runtime)
 
 	ArenaHud?.remove();
 	const openPause = () => ShowPopup(runtime, "pause");
-	ArenaHud = MountArenaHud(openPause, {
-		full: runtime.assets.getProjectFileUrl("hud_life_full.png"),
-		empty: runtime.assets.getProjectFileUrl("hud_life_empty.png"),
-	});
+	ArenaHud = MountArenaHud(openPause);
 	function OnPauseShortcut(event)
 	{
 		if (event.key !== "Escape" || event.repeat || CloseRoundDialog || RoundResult) return;
@@ -430,65 +427,75 @@ function Tick(runtime)
 	UpdateArenaHud(runtime);
 }
 
-// ===== Полоски здоровья =====
-// На макете лежит один спрайт «ПолоскаЗдоровья» — образец.
-// Делаем из него по полоске на каждую машину, а сам образец убираем.
+// Полоски рисуем на HUD выше темноты. Позиция зависит от камеры, угол всегда нулевой.
 function CreateHealthBars(runtime)
 {
 	const Bar = runtime.objects.ПолоскаЗдоровья;
-	if (!Bar) return;
-
-	const sample = Bar.getFirstInstance();
-	if (!sample) return;
-
-	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()];
-	for (const car of cars)
+	Bar.getFirstInstance()?.destroy();   // убираем образец с арены
+	const monster = runtime.objects.car.getFirstInstance();
+	for (const car of [monster, ...PoolKeep])
 	{
-		if (!car) continue;
-		const bar = Bar.createInstance(car.layer.name, car.x, car.y);
-		bar.setAnimation("Animation 1");
-		bar.height = HpBarHeight - 4;
-		bar.owner = car;
-		car.healthBar = bar;
-		const monster = car === cars[0];
-		const frame = Bar.createInstance(car.layer.name, car.x, car.y - (monster ? HpBarOffset : 38));
-		frame.setAnimation("Animation 1");
-		frame.width = monster ? HpBarWidth : 48;
-		frame.height = HpBarHeight;
-		frame.colorRgb = [0.15, 0.24, 0.34];
-		bar.frame = frame;
-		bar.moveAdjacentToInstance(frame, true);
-	}
+		function MakeLayer(animation)
+		{
+			const sprite = Bar.createInstance("HUD", 0, 0);
+			sprite.setAnimation(animation);
+			sprite.angle = 0;
+			return sprite;
+		}
 
-	sample.destroy();
+		const frame = MakeLayer(car === monster ? "Рамка" : "Основа");
+		const track = car === monster ? MakeLayer("Пусто") : null;
+		const bar = MakeLayer(car === monster ? "Заполнение" : "Прочность");
+		bar.owner = car;
+		bar.frame = frame;
+		bar.track = track;
+		car.healthBar = bar;
+	}
 }
 
 function UpdateHealthBars(runtime)
 {
-	const Bar = runtime.objects.ПолоскаЗдоровья;
-	if (!Bar) return;
-
-	for (const bar of Bar.instances())
+	const monster = runtime.objects.car.getFirstInstance();
+	for (const bar of runtime.objects.ПолоскаЗдоровья.instances())
 	{
 		const car = bar.owner;
-		if (!car) continue;               // образец, ещё не удалён
-
-		// машина уничтожена — полоска тоже
+		if (!car) continue;
 		if (car.dead)
 		{
-			bar.frame?.destroy();
+			bar.frame.destroy();
+			bar.track?.destroy();
 			bar.destroy();
 			continue;
 		}
 
-		const monster = car === runtime.objects.car.getFirstInstance();
-		const part = monster ? HP / HPMax : car.hp / EnemyMaxHp;
+		const isMonster = car === monster;
+		const point = WorldToScreen(runtime, car.x, car.y);
 		const frame = bar.frame;
-		frame.x = car.x;
-		frame.y = car.y - (monster ? HpBarOffset : 38);
-		const innerWidth = frame.width - 4;
-		bar.width = innerWidth * Math.max(0, Math.min(1, part));
-		bar.x = frame.x - innerWidth / 2 + bar.width / 2;
+		const radius = Math.abs(car.width) * runtime.layout.scale / 2;
+		const visible = !RoundResult && car.isVisible &&
+			point.x >= -radius && point.x <= runtime.viewportWidth + radius &&
+			point.y >= -radius && point.y <= runtime.viewportHeight + radius;
+		bar.isVisible = frame.isVisible = visible;
+		if (bar.track) bar.track.isVisible = visible;
+		if (!visible) continue;
+
+		frame.width = isMonster ? MonsterBarWidth : HunterBarWidth;
+		frame.height = isMonster ? 16 : 7;
+		frame.x = Math.max(frame.width / 2, Math.min(point.x, runtime.viewportWidth - frame.width / 2));
+		const offset = radius + 14;
+		frame.y = point.y < offset + 8 ? point.y + offset : point.y - offset;
+		const width = isMonster ? frame.width * 0.88 : frame.width;
+		bar.height = isMonster ? 9 : frame.height;
+		if (bar.track)
+		{
+			bar.track.x = frame.x;
+			bar.track.y = frame.y;
+			bar.track.width = width;
+			bar.track.height = bar.height;
+		}
+		const part = isMonster ? HP / HPMax : car.hp / EnemyMaxHp;
+		bar.width = width * Math.max(0, Math.min(1, part));
+		bar.x = frame.x - (width - bar.width) / 2;
 		bar.y = frame.y;
 	}
 }
@@ -521,7 +528,7 @@ function DamageHunter(runtime, hunter, damage)
 function UpdateArenaHud(runtime)
 {
 	if (!ArenaHud) return;
-	const hunters = runtime.objects.enemy.getAllInstances();
+	const hunters = RemainingHunters(runtime);
 	const waiting = hunters.filter(hunter => !hunter.dead && hunter.downed && hunter.lives > 0);
 	let respawnStatus = "";
 	if (PlayerIsMonster && waiting.length)
@@ -534,16 +541,28 @@ function UpdateArenaHud(runtime)
 	}
 	ArenaHud.update({
 		timeLeft: Math.ceil(GameTimeLeft),
-		hunters: CountActiveHunters(runtime),
-		hunterTotal: HunterCount,
+		hunters: hunters.length,
+		hunterTotal: PoolKeep.length,
+		monsterHp: HP / HPMax,
+		playerHp: PlayerIsMonster ? null : (Player && !Player.dead ? Player.hp / EnemyMaxHp : 0),
 		lives: PlayerIsMonster ? hunters.reduce((total, hunter) => total + hunter.lives, 0) : Player?.lives ?? 0,
-		livesTotal: HunterLives * (PlayerIsMonster ? HunterCount : 1),
+		livesTotal: HunterLives * (PlayerIsMonster ? PoolKeep.length : 1),
 		teamLives: PlayerIsMonster,
 		respawnStatus,
 		currentEvent: CurrentEvent,
-		nextEvent: RoundResult ? "" : NextEvent,
+		nextEvent: EventTimeLeft + 0.001 < GameTimeLeft ? NextEvent : "",
 		eventTimeLeft: Math.ceil(EventTimeLeft),
 		warning: EventTimeLeft <= EventWarning,
+		vehicles: [runtime.objects.car.getFirstInstance(), ...hunters]
+			.filter(car => car.isVisible && !car.downed)
+			.map(car => {
+				const point = WorldToScreen(runtime, car.x, car.y);
+				const radius = Math.abs(car.width) * runtime.layout.scale / 2 + 24;
+				return {
+					x: point.x / runtime.viewportWidth, y: point.y / runtime.viewportHeight,
+					rx: radius / runtime.viewportWidth, ry: radius / runtime.viewportHeight,
+				};
+			}),
 		boostCharge: PlayerIsMonster ? Math.round(BoostLeft / BoostMax * 100) : null,
 		recovering: BoostLocked,
 		ammo: !PlayerIsMonster && Player && !Player.downed && !Player.dead ? HunterData(Player).ammo : null,
@@ -1179,17 +1198,16 @@ function UpdateInvuln(runtime, car)
 	}
 }
 
-function CountActiveHunters(runtime)
+// Ждущие возрождения остаются участниками матча.
+function RemainingHunters(runtime)
 {
-	return runtime.objects.enemy.getAllInstances().filter(hunter => !hunter.downed && !hunter.dead).length;
+	return runtime.objects.enemy.getAllInstances().filter(hunter => !hunter.dead && hunter.lives > 0);
 }
 
 function GetRoundWinner(runtime)
 {
 	if (HP <= 0) return "hunters";
-	const survivingHunters = runtime.objects.enemy.getAllInstances()
-		.some(hunter => !hunter.dead && (!hunter.downed || hunter.lives > 0));
-	if (!survivingHunters) return "monster";
+	if (!RemainingHunters(runtime).length) return "monster";
 	return GameTimeLeft <= 0 ? "hunters" : null;
 }
 
@@ -1376,7 +1394,7 @@ function UpdateEvents(runtime)
 		if (CurrentEvent) PlayClip("effect_start.mp3", 0.35);
 	}
 	const seconds = Math.ceil(EventTimeLeft);
-	if (NextEvent && seconds <= 5 && seconds !== before) PlayClip("timer.mp3", 0.03);
+	if (NextEvent && EventTimeLeft + 0.001 < GameTimeLeft && seconds <= 5 && seconds !== before) PlayClip("timer.mp3", 0.03);
 }
 
 function UpdateArenaEffects(runtime, car)
@@ -1569,7 +1587,7 @@ function UpdateEngine(up, down, speed)
 // поэтому перед машиной остаётся освещённое пятно.
 // Всё это лежит на слое HUD (верхний слой), под интерфейсом.
 
-const DarkOpacity = 1;     // насколько темно (0 — светло, 1 — полная темнота)
+const DarkOpacity = 0.88;   // за пределами фар различимы границы арены
 const DarkFadeTime = 1.5;    // за сколько секунд свет гаснет и включается
 const LightLength = 560;     // длина пятна света от фар (в пикселях игрового мира)
 const LightWidth = 420;      // ширина пятна света
@@ -2222,6 +2240,7 @@ function SetMachineVisible(runtime, machine, visible)
 		{
 			bar.isVisible = visible;
 			bar.frame.isVisible = visible;
+			if (bar.track) bar.track.isVisible = visible;
 		}
 
 	// фара-«стиратель» в темноте: прозрачная ничего не стирает
