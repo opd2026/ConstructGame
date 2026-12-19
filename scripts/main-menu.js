@@ -19,9 +19,29 @@ const Headlines = [
 	"EMERGENCY TRANSMITTER FOUND UNDER GRANDSTAND", "CHANNEL ZERO HOLDS THE FREQUENCY",
 ];
 
+// Ресурсы из файлов Construct общие для меню, HUD и итогов.
+export function LoadInterfaceAssets(assets) {
+	const images = {
+		round: "frame.png", alert: "ui_alert_banner.png",
+		victory: "ui_victory_screen.png", defeat: "ui_defeat_screen.png",
+		full: "hud_life_full.png", empty: "hud_life_empty.png",
+		monster: "monster-frame.png", track: "monster-track.png", fill: "monster-fill.png",
+		hunter: "hunter-track.png", strength: "hunter-fill.png",
+	};
+	for (const [key, file] of Object.entries(images)) {
+		assets.getProjectFileUrl(file).then(url => {
+			document.documentElement.style.setProperty("--cz-" + key, `url("${url}")`);
+		}).catch(error => console.warn(file, error));
+	}
+	assets.getProjectFileUrl("hud-orbitron.ttf").then(async url => {
+		const font = new FontFace("Orbitron", `url("${url}")`, { weight: "400 900" });
+		document.fonts.add(await font.load());
+	}).catch(error => console.warn("Orbitron", error));
+}
+
 const Styles = `
 :host { position:fixed; inset:0; z-index:1000; display:block; color:#f4f7f8; user-select:none;
-	background:#030407; font: 500 .76rem/1.4 Consolas, "Courier New", monospace;
+	background:#030407; font: 500 .76rem/1.4 Orbitron, "Bahnschrift", Arial, sans-serif;
 	--cyan:#4fe8ee; --pink:#ff4d9b; --red:#ff626e; --dim:#a1aeb7; }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
@@ -149,6 +169,12 @@ const RoundDialogStyles = `
 .round-dialog .kicker { color:var(--round-accent); font-size:.75rem; }
 .round-dialog h2 { margin:.4rem 0; font-size:clamp(1.65rem,7vw,2.8rem);
 	line-height:1.05; text-shadow:-2px 0 color-mix(in srgb,var(--round-accent) 55%,transparent); }
+.round-dialog:not([data-state="pause"]) h2 {
+	display:grid; place-items:center; aspect-ratio:3.35; margin:.6rem 0;
+	font-size:clamp(.95rem,5vw,1.65rem); color:#fff; text-shadow:0 2px 3px #000;
+	background:var(--art,none) center / 100% 158% no-repeat; }
+.round-dialog[data-state="victory"] h2 { --art:var(--cz-victory); }
+.round-dialog[data-state="defeat"] h2 { --art:var(--cz-defeat); }
 .round-dialog p { color:var(--dim); }
 .round-actions { display:grid; gap:.75rem; margin:1.5rem auto 0; max-inline-size:20rem; }
 .round-actions .action { --accent:var(--round-accent); }
@@ -174,106 +200,117 @@ const RoundDialogText = {
 
 const ArenaHudStyles = `
 :host { z-index:10; pointer-events:none; margin:auto; background:transparent;
-	width:min(100vw,177.778dvh); height:min(100dvh,56.25vw);
-	--hud-inset:clamp(.4rem,2vmin,1.25rem); }
-.arena-hud { position:absolute; inset:0; }
-.hud-panel { background:#090e17ed; border:1px solid #4fe8ee66; border-radius:2px;
-	box-shadow:inset 0 0 1rem #4fe8ee0d; }
-.hud-round { position:absolute; inset:var(--hud-inset) auto auto var(--hud-inset); display:grid;
-	grid-template-columns:auto auto; gap:.25rem .8rem; align-items:center; padding:.5rem .65rem; }
-.hud-label { color:var(--dim); margin:0; font-size:.75rem; letter-spacing:.08em; }
-.hud-time { display:block; color:var(--cyan); font-size:clamp(.9rem,2.6vmin,1.55rem);
-	font-weight:700; font-variant-numeric:tabular-nums; }
-.hud-hunters { grid-column:1/-1; color:var(--dim); }
-.hud-hunters b { color:#f4f7f8; }
-.hud-lives { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between;
-	gap:.45rem; border-top:1px solid #4fe8ee33; padding-top:.25rem; }
-.hud-life-count { display:flex; align-items:center; gap:.2rem; color:var(--cyan);
-	font-variant-numeric:tabular-nums; white-space:nowrap; }
-.hud-life-count img { width:1.25rem; height:1.25rem; object-fit:contain; }
-.hud-respawn { grid-column:1/-1; color:#ffc45b; font-variant-numeric:tabular-nums; margin:0; }
-.hud-ammo { grid-column:1/-1; display:flex; align-items:baseline; justify-content:space-between;
-	gap:.4rem; padding-top:.25rem; border-top:1px solid #4fe8ee33; }
-.hud-ammo b { color:var(--cyan); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.hud-ammo[data-empty] b { color:#ffc45b; }
-.hud-pause { min-height:2rem; padding:.25rem .55rem; pointer-events:auto;
-	border-color:var(--cyan); color:#f4f7f8; background:#0c1a24; }
-.hud-pause:hover,.hud-pause:focus-visible { background:#102b34; box-shadow:0 0 .65rem #4fe8ee55; }
-.hud-pause:active { background:var(--cyan); color:#090e17; }
-.hud-event { position:absolute; top:var(--hud-inset); left:50%; transform:translateX(-50%);
-	width:min(32%,21rem); padding:.45rem .75rem; text-align:center; }
-.hud-event p { margin:.12rem 0; }
-.hud-event[data-warning] { border-color:#ffc45b; }
-.hud-event[data-warning] .hud-label { color:#ffc45b; }
-.hud-event-current { color:var(--cyan); font-weight:700; }
-.hud-boost { position:absolute; inset:auto auto var(--hud-inset) 50%; width:min(48%,18rem);
-	transform:translateX(-50%); padding:.4rem .65rem .5rem; }
-.hud-boost-row { display:flex; justify-content:space-between; gap:.4rem; }
-.hud-boost progress { appearance:none; display:block; width:100%; height:.42rem; margin-top:.3rem;
-	border:0; border-radius:0; background:#263745; accent-color:var(--cyan); }
-.hud-boost progress::-webkit-progress-bar { background:#263745; }
-.hud-boost progress::-webkit-progress-value { background:var(--cyan); }
-.hud-boost progress::-moz-progress-bar { background:var(--cyan); }
+	width:min(100vw,177.778dvh); height:min(100dvh,56.25vw); container-type:inline-size; }
+.arena-hud { position:absolute; inset:0; font-size:clamp(11px,1.12cqw,17px);
+	font-weight:600; line-height:1.2; text-shadow:0 1px 3px #000; }
+.hud-column { position:absolute; top:2%; width:29%; max-width:16em; display:grid; gap:.3em; }
+.hud-column[data-bottom] { top:auto; bottom:2%; }
+.hud-left { left:1%; }
+.hud-right { right:1%; }
+.hud-center { left:50%; transform:translateX(-50%); width:35%; max-width:19em; }
+.hud-panel { display:grid; gap:.32em; padding:.45em .65em; color:#f4f7f8;
+	border:1px solid #4fe8ee80; background:#090e17ed; }
+.hud-row { display:flex; align-items:center; justify-content:space-between; gap:.25em; }
+.hud-row b { color:var(--cyan); white-space:nowrap; }
+.hud-life-count { display:flex; align-items:center; gap:.25em; }
+.hud-life-count::before { content:""; width:1.15em; height:1.15em; background:var(--cz-full) center/contain no-repeat; }
+.hud-life-count[data-empty]::before { background-image:var(--cz-empty); }
+.hud-respawn,.hud-ammo[data-empty] b { color:#ffc45b; }
+.hud-pause { pointer-events:auto; color:var(--cyan); min-height:1.8em; padding:0 .55em; }
+.hud-pause:hover,.hud-pause:focus-visible { background:#164553; }
+.hud-round { display:grid; justify-items:center; align-content:center; min-height:5em;
+	background:var(--cz-round,linear-gradient(#090e17,#090e17)) 51% 42% / 109% 136% no-repeat; }
+.hud-time { color:var(--cyan); font-size:1.58em; font-weight:800; letter-spacing:.04em; }
+.hud-hunters { white-space:nowrap; }
+.hud-event { display:grid; align-items:center; min-height:3.8em; text-align:center;
+	background:var(--cz-alert,linear-gradient(#090e17,#090e17)) center/100% 120% no-repeat;
+	font-weight:700; color:var(--cyan); }
+.hud-event[data-warning] { color:#ffda74; }
+.hud-event span { background:#090e17; margin:0 12%; padding:.1em 0; font-size:.92em; }
+.hud-meter { height:.75em; display:flex; align-items:center; background:#263745; }
+.hud-meter i { display:block; height:100%; background:var(--cyan); }
+.hud-monster { background:var(--cz-monster) center/100% 100% no-repeat; padding:.15em 5%; height:1.15em; }
+.hud-monster div { width:100%; height:100%; background:var(--cz-track) center/100% 100%; }
+.hud-monster i { background:var(--cz-fill) center/100% 100%; }
+.hud-player { background:var(--cz-hunter) center/100% 100%; }
+.hud-player i { background:var(--cz-strength) center/100% 100%; }
 .hud-boost[data-recovering] { --cyan:#ffc45b; }
-.hud-boost-track { position:relative; }
-.hud-boost-track::after { content:""; position:absolute; inset:0; pointer-events:none;
-	background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 2px),#090e17 calc(20% - 2px) 20%); }
-@media (max-width:40rem) {
-	.hud-event { left:auto; right:var(--hud-inset); transform:none; width:min(47%,17rem); }
-	.hud-round,.hud-event { padding:.25rem .4rem; }
-	.hud-round { gap:.15rem .45rem; }
-	.hud-pause { min-height:1.65rem; padding:.15rem .35rem; }
-	.hud-label { font-size:.62rem; }
+.hud-boost .hud-meter { height:.4em; margin-top:.25em; }
+.hud-column[data-crowded] .hud-panel { background:#090e174d; border-color:transparent; }
+.hud-column[data-crowded] .hud-round,.hud-column[data-crowded] .hud-event { background:#090e174d; }
+.hud-column[data-crowded] .hud-event span { background:transparent; }
+.hud-column[data-crowded] { text-shadow:0 0 3px black,0 1px 2px black,1px 0 2px black; }
+@container (max-width:620px) {
+	.hud-panel { padding:.28em .32em; }
+	.hud-round { min-height:4.2em; }
+	.hud-time { font-size:1.25em; }
+	.hud-hunters,.hud-row,.hud-respawn { font-size:.9em; }
+	.hud-event { min-height:3.6em; }
+	.hud-event span { margin:0 7%; }
+	.hud-pause { min-height:2em; }
+	.hud-long { display:none; }
+}
+@container (max-width:380px) {
+	.hud-panel { padding:.25em .15em; }
+	.hud-pause { padding:0 .25em; }
+	.hud-row { gap:.1em; }
+	.hud-life-count::before { width:.85em; height:.85em; }
+	.hud-event span { margin:0 4%; }
 }
 `;
 
-export function MountArenaHud(onPause, lifeIcons) {
+export function MountArenaHud(onPause) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	root.innerHTML = `
 		<style>${Styles}${ArenaHudStyles}</style>
 		<div class="arena-hud" aria-label="Информация о раунде">
-			<div class="hud-panel hud-round">
-				<div><p class="hud-label">РАУНД</p><time class="hud-time"></time></div>
-				<button type="button" class="hud-pause" title="Пауза (Esc)">Ⅱ ПАУЗА</button>
-				<div class="hud-hunters">Охотники <b></b></div>
-				<div class="hud-lives">
-					<span class="hud-label"></span>
-					<div class="hud-life-count"><img alt=""><img alt="" hidden><b></b></div>
+			<div class="hud-column hud-left">
+				<div class="hud-panel">
+					<div class="hud-personal">
+						<div class="hud-row">Охотник <b></b></div>
+						<div class="hud-meter hud-player"><i></i></div>
+					</div>
+					<div class="hud-row hud-lives">
+						<span>Жизни<span class="hud-long"> команды</span></span>
+						<b class="hud-life-count"></b>
+					</div>
+					<div class="hud-respawn" hidden></div>
+					<div class="hud-row hud-ammo" hidden><span>Патроны</span><b></b></div>
+					<div class="hud-boost" hidden>
+						<div class="hud-row"><span>Форсаж</span><b></b></div>
+						<div class="hud-meter"><i></i></div>
+					</div>
 				</div>
-				<p class="hud-label hud-respawn" hidden></p>
-				<div class="hud-ammo" hidden><span class="hud-label">БОЕЗАПАС</span><b></b></div>
 			</div>
-			<div class="hud-panel hud-event">
-				<p class="hud-event-current" hidden></p>
-				<p class="hud-label hud-event-countdown"></p>
-				<p class="hud-event-next"></p>
+			<div class="hud-column hud-center">
+				<div class="hud-round">
+					<time class="hud-time" aria-label="Время матча"></time>
+					<div class="hud-hunters">Охотники <b></b></div>
+				</div>
+				<div class="hud-event" role="status" hidden><span></span></div>
 			</div>
-			<div class="hud-panel hud-boost">
-				<div class="hud-boost-row"><span class="hud-label">ФОРСАЖ</span><span class="hud-boost-status"></span></div>
-				<div class="hud-boost-track"><progress aria-label="Запас форсажа" max="100"></progress></div>
+			<div class="hud-column hud-right">
+				<div class="hud-panel">
+					<div class="hud-row">Монстр <b></b>
+						<button type="button" class="hud-pause" aria-label="Пауза" title="Пауза (Esc)">Ⅱ</button>
+					</div>
+					<div class="hud-meter hud-monster"><div><i></i></div></div>
+				</div>
 			</div>
 		</div>`;
 	const find = selector => root.querySelector(selector);
 	const clock = find(".hud-time");
 	const hunterCount = find(".hud-hunters b");
-	const livesLabel = find(".hud-lives .hud-label");
-	const livesCount = find(".hud-life-count b");
-	const [fullLife, emptyLife] = root.querySelectorAll(".hud-life-count img");
-	Promise.all([lifeIcons.full, lifeIcons.empty]).then(([full, empty]) => {
-		fullLife.src = full;
-		emptyLife.src = empty;
-	}).catch(error => console.warn("Life icons unavailable", error));
+	const team = find(".hud-lives .hud-long");
+	const livesCount = find(".hud-life-count");
 	const respawn = find(".hud-respawn");
 	const ammoRow = find(".hud-ammo");
 	const ammoCount = find(".hud-ammo b");
 	const event = find(".hud-event");
-	const activeEvent = find(".hud-event-current");
-	const countdown = find(".hud-event-countdown");
-	const upcoming = find(".hud-event-next");
+	const message = find(".hud-event span");
+	const personal = find(".hud-personal");
 	const boost = find(".hud-boost");
-	const boostStatus = find(".hud-boost-status");
-	const boostBar = find("progress");
 	find(".hud-pause").addEventListener("click", onPause);
 	document.body.append(host);
 
@@ -281,34 +318,82 @@ export function MountArenaHud(onPause, lifeIcons) {
 		if (element.textContent !== value) element.textContent = value;
 	}
 
+	function Meter(selector) {
+		const fill = find(selector + " i");
+		const label = find(selector + " b");
+		return (fraction, recovering = false) => {
+			const percent = Math.min(100, Math.max(0, Math.ceil(fraction * 100 - 1e-8))) + "%";
+			if (fill.style.width !== percent) fill.style.width = percent;
+			SetText(label, recovering ? "↻ " + percent : percent);
+		};
+	}
+	const monsterHealth = Meter(".hud-right");
+	const hunterHealth = Meter(".hud-personal");
+	const charge = Meter(".hud-boost");
+
+	// Размеры панелей нужны только при изменении вёрстки.
+	const columns = [...root.querySelectorAll(".hud-column")];
+	const bounds = new Map();
+	const observer = new ResizeObserver(() => {
+		const area = host.getBoundingClientRect();
+		for (const column of columns) {
+			const box = column.getBoundingClientRect();
+			bounds.set(column, {
+				left: (box.left - area.left) / area.width,
+				right: (box.right - area.left) / area.width,
+				height: box.height / area.height + .025,
+			});
+		}
+	});
+	observer.observe(host);
+	for (const column of columns) observer.observe(column);
+
+	// Машина под панелью — переносим панель к свободному краю.
+	function KeepCarsVisible(vehicles) {
+		for (const [column, box] of bounds) {
+			let top = false, bottom = false;
+			for (const car of vehicles) {
+				if (car.y + car.ry < 0 || car.y - car.ry > 1) continue;
+				if (car.x + car.rx < box.left || car.x - car.rx > box.right) continue;
+				if (car.y - car.ry < box.height) top = true;
+				if (car.y + car.ry > 1 - box.height) bottom = true;
+			}
+			column.toggleAttribute("data-bottom", top && !bottom);
+			column.toggleAttribute("data-crowded", top && bottom);
+		}
+	}
+
 	return {
 		update({ timeLeft, hunters, hunterTotal, lives, livesTotal, teamLives, respawnStatus, currentEvent, nextEvent,
-			eventTimeLeft, warning, boostCharge, recovering, ammo, ammoCapacity }) {
+			eventTimeLeft, warning, boostCharge, recovering, ammo, ammoCapacity, monsterHp, playerHp, vehicles }) {
 			const minutes = String(Math.floor(timeLeft / 60)).padStart(2, "0");
 			const seconds = String(timeLeft % 60).padStart(2, "0");
 			SetText(clock, `${minutes}:${seconds}`);
 			SetText(hunterCount, hunters + " / " + hunterTotal);
-			SetText(livesLabel, teamLives ? "ЖИЗНИ ОХОТНИКОВ" : "ЖИЗНИ");
+			monsterHealth(monsterHp);
+			personal.hidden = playerHp === null;
+			if (playerHp !== null) hunterHealth(playerHp);
+			team.hidden = !teamLives;
 			SetText(livesCount, lives + " / " + livesTotal);
-			fullLife.hidden = lives === 0;
-			emptyLife.hidden = lives > 0;
+			livesCount.toggleAttribute("data-empty", lives === 0);
 			respawn.hidden = !respawnStatus;
 			SetText(respawn, respawnStatus);
 			ammoRow.hidden = ammo === null;
 			ammoRow.toggleAttribute("data-empty", ammo === 0);
 			if (ammo !== null) SetText(ammoCount, ammo + " / " + ammoCapacity);
-			event.hidden = !currentEvent && !nextEvent;
-			activeEvent.hidden = !currentEvent;
-			SetText(activeEvent, currentEvent);
-			event.toggleAttribute("data-warning", warning);
-			SetText(countdown, `СБОЙ СИГНАЛА ЧЕРЕЗ ${String(eventTimeLeft).padStart(2, "0")} С`);
-			SetText(upcoming, nextEvent);
+			const pending = warning && nextEvent;
+			event.hidden = !currentEvent && !pending;
+			event.toggleAttribute("data-warning", !!pending);
+			SetText(message, pending ? `${nextEvent} через ${eventTimeLeft} с` : currentEvent);
 			boost.hidden = boostCharge === null;
 			boost.toggleAttribute("data-recovering", recovering);
-			SetText(boostStatus, recovering ? "Восстановление" : "");
-			if (boostCharge !== null && boostBar.value !== boostCharge) boostBar.value = boostCharge;
+			if (boostCharge !== null) charge(boostCharge / 100, recovering);
+			KeepCarsVisible(vehicles);
 		},
-		remove: () => host.remove(),
+		remove() {
+			observer.disconnect();
+			host.remove();
+		},
 	};
 }
 
