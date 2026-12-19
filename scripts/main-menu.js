@@ -1,22 +1,22 @@
 const Headlines = [
-	"ARENA 07 CLOSED AFTER BLACK FOG", "TRACKSIDE DRONES REPORT SIGNAL LOSS",
-	"CHROME DISTRICT IMPOSES NIGHT CURFEW", "HUNTER CONVOY ENTERS SECTOR 09",
-	"UNLICENSED BROADCAST OVERRIDES CITY FEED", "SYNTH FUEL RATIONING BEGINS AT DAWN",
-	"TRACK WALLS RECONFIGURED FOR NEXT ROUND", "REPAIR CREWS RECALLED TO THE PIT",
-	"ORBITAL RELAY DROPS BELOW THE HORIZON", "SURVIVOR SIGNAL DETECTED IN SECTOR 03",
-	"BLACK MARKET SHIELDS RECALLED", "NEON GRID RUNNING ON RESERVE POWER",
-	"VIEWERS TUNE IN FROM THE DEAD ZONE", "PIT GATES SEALED UNTIL THE FINAL LAP",
-	"CONTRABAND TIRES SEIZED AT CHECKPOINT 12", "MONSTER CLASS CLEARED FOR TONIGHT",
-	"CHARGE SURGE REPORTED UNDER THE TRACK", "CITY FEED DENIES ARENA POWER CUT",
-	"DRONE MARSHALS LOSE SIGHT OF LEAD CAR", "BETTING TERMINALS LOCK BEFORE START",
-	"UNREGISTERED ENGINE HEARD IN THE TUNNEL", "BROADCAST TOWER SWITCHES TO BACKUP",
-	"MEDICAL DRONES ON STANDBY AT GATE 04", "SPARE PARTS DROP EXPECTED AFTER MIDNIGHT",
-	"TRACK SENSORS FLAG A SECOND HEAT SIGNATURE", "FLOODLIGHTS FAIL IN THE EAST STAND",
-	"FREIGHT LINE DIVERTED AROUND THE ARENA", "PIT RADIO PICKS UP A GHOST SIGNAL",
-	"ARENA COMMISSION ERASES LAST ROUND", "SIGNAL PIRATES CLAIM THE UPLINK",
-	"COOLANT SHORTAGE HITS LOWER DISTRICTS", "HUNTER TEAMS RUN SILENT BEFORE ENTRY",
-	"RELAY CREW REQUESTS A NEW FREQUENCY", "THERMAL CAMERAS SWITCH TO NIGHT MODE",
-	"EMERGENCY TRANSMITTER FOUND UNDER GRANDSTAND", "CHANNEL ZERO HOLDS THE FREQUENCY",
+	"АРЕНА 07 ЗАКРЫТА ИЗ-ЗА ЧЁРНОГО ТУМАНА", "ДРОНЫ НА ТРАССЕ ПОТЕРЯЛИ СИГНАЛ",
+	"В ХРОМОВОМ РАЙОНЕ ВВЕДЁН КОМЕНДАНТСКИЙ ЧАС", "КОЛОННА ОХОТНИКОВ ВОШЛА В СЕКТОР 09",
+	"ПИРАТЫ ПЕРЕХВАТИЛИ ГОРОДСКОЙ ЭФИР", "С РАССВЕТА ТОПЛИВО ВЫДАЮТ ПО ТАЛОНАМ",
+	"ПЕРЕД СТАРТОМ ИЗМЕНЕНА КОНФИГУРАЦИЯ ТРАССЫ", "РЕМОНТНЫЕ БРИГАДЫ ОТОЗВАНЫ В БОКСЫ",
+	"ОРБИТАЛЬНЫЙ РЕТРАНСЛЯТОР СКРЫЛСЯ ЗА ГОРИЗОНТОМ", "В СЕКТОРЕ 03 ОБНАРУЖЕН СИГНАЛ ВЫЖИВШЕГО",
+	"ИЗ ПРОДАЖИ ИЗЪЯТЫ НЕЛЕГАЛЬНЫЕ ЩИТЫ", "НЕОНОВАЯ СЕТЬ РАБОТАЕТ ОТ РЕЗЕРВНОГО ПИТАНИЯ",
+	"ЗРИТЕЛИ ПОДКЛЮЧАЮТСЯ ИЗ МЁРТВОЙ ЗОНЫ", "ВЪЕЗД В БОКСЫ ЗАКРЫТ ДО ПОСЛЕДНЕГО КРУГА",
+	"НА ПОСТУ 12 ИЗЪЯТЫ КОНТРАБАНДНЫЕ ШИНЫ", "МОНСТРЫ ДОПУЩЕНЫ К ВЕЧЕРНЕМУ ЗАЕЗДУ",
+	"ПОД ТРАССОЙ ЗАФИКСИРОВАН СКАЧОК НАПРЯЖЕНИЯ", "ГОРОДСКОЙ КАНАЛ ОПРОВЕРГАЕТ ОТКЛЮЧЕНИЕ СВЕТА",
+	"СУДЕЙСКИЕ ДРОНЫ ПОТЕРЯЛИ ЛИДЕРА", "ПРИЁМ СТАВОК ПРЕКРАЩАЕТСЯ ПЕРЕД СТАРТОМ",
+	"ИЗ ТОННЕЛЯ СЛЫШЕН РЁВ НЕИЗВЕСТНОГО ДВИГАТЕЛЯ", "ТЕЛЕБАШНЯ ПЕРЕШЛА НА РЕЗЕРВНОЕ ПИТАНИЕ",
+	"МЕДИЦИНСКИЕ ДРОНЫ ДЕЖУРЯТ У ВОРОТ 04", "СБРОС ЗАПЧАСТЕЙ ОЖИДАЕТСЯ ПОСЛЕ ПОЛУНОЧИ",
+	"ДАТЧИКИ ТРАССЫ ОБНАРУЖИЛИ ВТОРОЙ ИСТОЧНИК ТЕПЛА", "НА ВОСТОЧНОЙ ТРИБУНЕ ПОГАСЛИ ПРОЖЕКТОРЫ",
+	"ГРУЗОВЫЕ ПОЕЗДА ПУЩЕНЫ В ОБХОД АРЕНЫ", "В БОКСАХ ПОЙМАЛИ ПРИЗРАЧНЫЙ СИГНАЛ",
+	"КОМИССИЯ АННУЛИРОВАЛА ИТОГИ РАУНДА", "ПИРАТЫ ЗАХВАТИЛИ КАНАЛ СВЯЗИ",
+	"В НИЖНИХ РАЙОНАХ НЕ ХВАТАЕТ ОХЛАЖДАЮЩЕЙ ЖИДКОСТИ", "ОХОТНИКИ СОБЛЮДАЮТ РАДИОМОЛЧАНИЕ",
+	"РЕМОНТНИКИ ЗАПРОСИЛИ НОВУЮ ЧАСТОТУ", "ТЕПЛОВИЗОРЫ ПЕРЕШЛИ В НОЧНОЙ РЕЖИМ",
+	"ПОД ТРИБУНОЙ НАЙДЕН АВАРИЙНЫЙ ПЕРЕДАТЧИК", "CHANNEL ZERO УДЕРЖИВАЕТ ЧАСТОТУ",
 ];
 
 // Ресурсы из файлов Construct общие для меню, HUD и итогов.
@@ -24,10 +24,13 @@ export function LoadInterfaceAssets(assets) {
 	const images = {
 		round: "frame.png", alert: "ui_alert_banner.png",
 		victory: "ui_victory_screen.png", defeat: "ui_defeat_screen.png",
-		full: "hud_life_full.png", empty: "hud_life_empty.png",
-		monster: "monster-frame.png", track: "monster-track.png", fill: "monster-fill.png",
+		full: "hud_life_full.png", half: "hud_life_half.png", empty: "hud_life_empty.png",
 		hunter: "hunter-track.png", strength: "hunter-fill.png",
 	};
+	for (const action of ["start", "options", "exit"]) {
+		images[action] = `btn_${action}.png`;
+		images[action + "-hover"] = `btn_${action}_hover.png`;
+	}
 	for (const [key, file] of Object.entries(images)) {
 		assets.getProjectFileUrl(file).then(url => {
 			document.documentElement.style.setProperty("--cz-" + key, `url("${url}")`);
@@ -67,7 +70,7 @@ header { display:flex; align-items:center; gap:1rem; min-height:2.1rem;
 .standby .live::before { background:#6d7781; box-shadow:none; }
 .ticker { flex:1; min-width:0; overflow:hidden; color:#dce1e6; }
 .track { display:flex; width:max-content; }
-.track span { padding-inline-end:.55rem; }
+.track span { white-space:pre; }
 button { font:inherit; cursor:pointer; border:1px solid #4a636f; background:#080e15; color:inherit; }
 button:focus-visible,input:focus-visible { outline:2px solid white; outline-offset:4px; }
 main { position:relative; text-align:center; display:grid; align-content:center; justify-items:center;
@@ -94,10 +97,17 @@ h1 canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
 	border:1px solid var(--accent); border-radius:2px; background:#090b12dd;
 	box-shadow:inset 0 0 1rem color-mix(in srgb,var(--accent) 10%,transparent);
 	font-size:clamp(.88rem,3vw,1.36rem); font-weight:900; letter-spacing:.075em; }
-.face small { color:var(--accent); font-size:.63rem; }
+.face small { color:var(--accent); font-size:.9rem; }
+.face small:last-child { font:700 1.65rem/1 Arial, sans-serif; }
 .action:hover .face,.action:focus .face {
 	background:color-mix(in srgb,var(--accent) 15%,#070a11);
 	box-shadow:0 0 .8rem color-mix(in srgb,var(--accent) 36%,transparent); }
+[data-panel="home"] [data-action="start"] { --art:var(--cz-start); --hover:var(--cz-start-hover); }
+[data-panel="home"] [data-action="options"] { --art:var(--cz-options); --hover:var(--cz-options-hover); }
+[data-panel="home"] [data-action="exit"] { --art:var(--cz-exit); --hover:var(--cz-exit-hover); }
+[data-panel="home"] .action .face { padding-inline:8%; border:0; box-shadow:none;
+	background:var(--art,linear-gradient(#121a26,#121a26)) center 44% / 100% 158% no-repeat; }
+[data-panel="home"] .action:is(:hover,:focus-visible) .face { background-image:var(--hover,var(--art)); }
 [data-panel="options"] { width:min(100%,24rem); }
 [data-panel="roles"] { gap:.65rem; }
 [data-panel="options"] .action { --accent:var(--pink); }
@@ -181,9 +191,6 @@ const RoundDialogStyles = `
 .round-dialog[data-state="pause"] .action[data-action="menu"] { --accent:var(--pink); }
 .round-dialog:not([data-state="pause"]) .round-actions { gap:.45rem; margin-top:.8rem; }
 .round-dialog:not([data-state="pause"]) .face { min-height:2.6rem; }
-.round-background { justify-self:center; border-color:transparent; min-height:2rem;
-	padding:.25rem .5rem; color:var(--dim); background:transparent; }
-.round-background:hover { color:#f4f7f8; }
 @media (prefers-reduced-motion:no-preference) {
 	.round-dialog:not([data-state="pause"]) { animation:result-in .55s ease-out both; }
 	.round-dialog:not([data-state="pause"])::backdrop { animation:result-backdrop .55s ease-out both; }
@@ -204,24 +211,29 @@ const ArenaHudStyles = `
 .arena-hud { position:absolute; inset:0; font-size:clamp(11px,1.12cqw,17px);
 	font-weight:600; line-height:1.2; text-shadow:0 1px 3px #000; }
 .hud-column { position:absolute; top:2%; width:29%; max-width:16em; display:grid; gap:.3em; }
-.hud-column[data-bottom] { top:auto; bottom:2%; }
 .hud-left { left:1%; }
-.hud-right { right:1%; }
 .hud-center { left:50%; transform:translateX(-50%); width:35%; max-width:19em; }
 .hud-panel { display:grid; gap:.32em; padding:.45em .65em; color:#f4f7f8;
 	border:1px solid #4fe8ee80; background:#090e17ed; }
 .hud-row { display:flex; align-items:center; justify-content:space-between; gap:.25em; }
 .hud-row b { color:var(--cyan); white-space:nowrap; }
 .hud-life-count { display:flex; align-items:center; gap:.25em; }
-.hud-life-count::before { content:""; width:1.15em; height:1.15em; background:var(--cz-full) center/contain no-repeat; }
+.hud-life-count::before { content:""; width:2em; height:2em; background:var(--cz-full) center/contain no-repeat; }
 .hud-life-count[data-empty]::before { background-image:var(--cz-empty); }
 .hud-respawn,.hud-ammo[data-empty] b { color:#ffc45b; }
-.hud-pause { pointer-events:auto; color:var(--cyan); min-height:1.8em; padding:0 .55em; }
+.hud-pause { position:absolute; top:2%; right:1%; width:clamp(34px,3em,52px); aspect-ratio:1;
+	display:grid; place-items:center; padding:0; pointer-events:auto; color:var(--cyan); }
+.hud-pause::before { content:""; width:13%; height:43%; border-inline:solid currentColor;
+	border-inline-width:clamp(4px,.34em,6px); box-sizing:content-box; }
 .hud-pause:hover,.hud-pause:focus-visible { background:#164553; }
-.hud-round { display:grid; justify-items:center; align-content:center; min-height:5em;
+.hud-round { display:grid; justify-items:center; align-content:center; gap:.2em; min-height:5.5em;
 	background:var(--cz-round,linear-gradient(#090e17,#090e17)) 51% 42% / 109% 136% no-repeat; }
 .hud-time { color:var(--cyan); font-size:1.58em; font-weight:800; letter-spacing:.04em; }
-.hud-hunters { white-space:nowrap; }
+.hud-roster { display:flex; justify-content:center; width:80%; gap:1%; }
+.hud-roster i { flex:0 1 1.9em; aspect-ratio:1; background:center/contain no-repeat; }
+.hud-roster [data-state="full"] { background-image:var(--cz-full); }
+.hud-roster [data-state="half"] { background-image:var(--cz-half); }
+.hud-roster [data-state="empty"] { background-image:var(--cz-empty); }
 .hud-event { display:grid; align-items:center; min-height:3.8em; text-align:center;
 	background:var(--cz-alert,linear-gradient(#090e17,#090e17)) center/100% 120% no-repeat;
 	font-weight:700; color:var(--cyan); }
@@ -229,32 +241,26 @@ const ArenaHudStyles = `
 .hud-event span { background:#090e17; margin:0 12%; padding:.1em 0; font-size:.92em; }
 .hud-meter { height:.75em; display:flex; align-items:center; background:#263745; }
 .hud-meter i { display:block; height:100%; background:var(--cyan); }
-.hud-monster { background:var(--cz-monster) center/100% 100% no-repeat; padding:.15em 5%; height:1.15em; }
-.hud-monster div { width:100%; height:100%; background:var(--cz-track) center/100% 100%; }
-.hud-monster i { background:var(--cz-fill) center/100% 100%; }
 .hud-player { background:var(--cz-hunter) center/100% 100%; }
 .hud-player i { background:var(--cz-strength) center/100% 100%; }
 .hud-boost[data-recovering] { --cyan:#ffc45b; }
 .hud-boost .hud-meter { height:.4em; margin-top:.25em; }
-.hud-column[data-crowded] .hud-panel { background:#090e174d; border-color:transparent; }
-.hud-column[data-crowded] .hud-round,.hud-column[data-crowded] .hud-event { background:#090e174d; }
-.hud-column[data-crowded] .hud-event span { background:transparent; }
-.hud-column[data-crowded] { text-shadow:0 0 3px black,0 1px 2px black,1px 0 2px black; }
 @container (max-width:620px) {
 	.hud-panel { padding:.28em .32em; }
-	.hud-round { min-height:4.2em; }
+	.hud-round { min-height:4.7em; }
 	.hud-time { font-size:1.25em; }
-	.hud-hunters,.hud-row,.hud-respawn { font-size:.9em; }
+	.hud-row,.hud-respawn { font-size:.9em; }
 	.hud-event { min-height:3.6em; }
 	.hud-event span { margin:0 7%; }
-	.hud-pause { min-height:2em; }
+
 	.hud-long { display:none; }
 }
 @container (max-width:380px) {
 	.hud-panel { padding:.25em .15em; }
-	.hud-pause { padding:0 .25em; }
-	.hud-row { gap:.1em; }
-	.hud-life-count::before { width:.85em; height:.85em; }
+
+	.hud-row { gap:.1em; flex-wrap:wrap; }
+	.hud-lives { justify-content:center; }
+	.hud-life-count::before { width:1.45em; height:1.45em; }
 	.hud-event span { margin:0 4%; }
 }
 `;
@@ -286,22 +292,29 @@ export function MountArenaHud(onPause) {
 			<div class="hud-column hud-center">
 				<div class="hud-round">
 					<time class="hud-time" aria-label="Время матча"></time>
-					<div class="hud-hunters">Охотники <b></b></div>
+					<div class="hud-roster" role="group" aria-label="Состояние охотников"></div>
 				</div>
 				<div class="hud-event" role="status" hidden><span></span></div>
 			</div>
-			<div class="hud-column hud-right">
-				<div class="hud-panel">
-					<div class="hud-row">Монстр <b></b>
-						<button type="button" class="hud-pause" aria-label="Пауза" title="Пауза (Esc)">Ⅱ</button>
-					</div>
-					<div class="hud-meter hud-monster"><div><i></i></div></div>
-				</div>
-			</div>
+			<button type="button" class="hud-pause" aria-label="Пауза" title="Пауза"></button>
 		</div>`;
 	const find = selector => root.querySelector(selector);
+	const roster = find(".hud-roster");
+	const descriptions = { full: "в бою", half: "ожидает возрождения", empty: "выбыл" };
+	function UpdateRoster(states) {
+		while (roster.childElementCount < states.length) roster.append(document.createElement("i"));
+		while (roster.childElementCount > states.length) roster.lastElementChild.remove();
+		states.forEach((state, index) => {
+			const icon = roster.children[index];
+			if (icon.dataset.state === state) return;
+			icon.dataset.state = state;
+			icon.setAttribute("role", "img");
+			icon.title = `Охотник ${index + 1} — ${descriptions[state]}`;
+			icon.setAttribute("aria-label", icon.title);
+		});
+	}
+
 	const clock = find(".hud-time");
-	const hunterCount = find(".hud-hunters b");
 	const team = find(".hud-lives .hud-long");
 	const livesCount = find(".hud-life-count");
 	const respawn = find(".hud-respawn");
@@ -327,50 +340,16 @@ export function MountArenaHud(onPause) {
 			SetText(label, recovering ? "↻ " + percent : percent);
 		};
 	}
-	const monsterHealth = Meter(".hud-right");
 	const hunterHealth = Meter(".hud-personal");
 	const charge = Meter(".hud-boost");
 
-	// Размеры панелей нужны только при изменении вёрстки.
-	const columns = [...root.querySelectorAll(".hud-column")];
-	const bounds = new Map();
-	const observer = new ResizeObserver(() => {
-		const area = host.getBoundingClientRect();
-		for (const column of columns) {
-			const box = column.getBoundingClientRect();
-			bounds.set(column, {
-				left: (box.left - area.left) / area.width,
-				right: (box.right - area.left) / area.width,
-				height: box.height / area.height + .025,
-			});
-		}
-	});
-	observer.observe(host);
-	for (const column of columns) observer.observe(column);
-
-	// Машина под панелью — переносим панель к свободному краю.
-	function KeepCarsVisible(vehicles) {
-		for (const [column, box] of bounds) {
-			let top = false, bottom = false;
-			for (const car of vehicles) {
-				if (car.y + car.ry < 0 || car.y - car.ry > 1) continue;
-				if (car.x + car.rx < box.left || car.x - car.rx > box.right) continue;
-				if (car.y - car.ry < box.height) top = true;
-				if (car.y + car.ry > 1 - box.height) bottom = true;
-			}
-			column.toggleAttribute("data-bottom", top && !bottom);
-			column.toggleAttribute("data-crowded", top && bottom);
-		}
-	}
-
 	return {
-		update({ timeLeft, hunters, hunterTotal, lives, livesTotal, teamLives, respawnStatus, currentEvent, nextEvent,
-			eventTimeLeft, warning, boostCharge, recovering, ammo, ammoCapacity, monsterHp, playerHp, vehicles }) {
+		update({ timeLeft, hunterStates, lives, livesTotal, teamLives, respawnStatus, currentEvent, nextEvent,
+			eventTimeLeft, warning, boostCharge, recovering, ammo, ammoCapacity, playerHp }) {
 			const minutes = String(Math.floor(timeLeft / 60)).padStart(2, "0");
 			const seconds = String(timeLeft % 60).padStart(2, "0");
 			SetText(clock, `${minutes}:${seconds}`);
-			SetText(hunterCount, hunters + " / " + hunterTotal);
-			monsterHealth(monsterHp);
+			UpdateRoster(hunterStates);
 			personal.hidden = playerHp === null;
 			if (playerHp !== null) hunterHealth(playerHp);
 			team.hidden = !teamLives;
@@ -388,10 +367,8 @@ export function MountArenaHud(onPause) {
 			boost.hidden = boostCharge === null;
 			boost.toggleAttribute("data-recovering", recovering);
 			if (boostCharge !== null) charge(boostCharge / 100, recovering);
-			KeepCarsVisible(vehicles);
 		},
 		remove() {
-			observer.disconnect();
 			host.remove();
 		},
 	};
@@ -442,7 +419,7 @@ export function MountChannelTransition(switchLayout) {
 	};
 }
 
-export function MountRoundDialog({ state, result = null, onResume, onMenu, backgroundPaused, onToggleBackground }) {
+export function MountRoundDialog({ state, result = null, onResume, onMenu }) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	const [caption, title, message] = RoundDialogText[state];
@@ -458,17 +435,11 @@ export function MountRoundDialog({ state, result = null, onResume, onMenu, backg
 			<div class="round-actions">
 				${canResume ? Action("resume", "ПРОДОЛЖИТЬ", "", "››") : ""}
 				${Action("menu", "В ГЛАВНОЕ МЕНЮ", "", "‹")}
-				${canResume ? "" : '<button class="round-background" type="button" data-action="background"></button>'}
 			</div>
 		</dialog>`;
 	const dialog = root.querySelector("dialog");
 	const buttons = [...dialog.querySelectorAll("button")];
 	buttons[0].autofocus = true;
-	const background = dialog.querySelector(".round-background");
-	function UpdateBackgroundLabel(paused) {
-		if (background) background.textContent = paused ? "ОЖИВИТЬ ФОН" : "ПРИОСТАНОВИТЬ ФОН";
-	}
-	UpdateBackgroundLabel(backgroundPaused);
 	dialog.addEventListener("cancel", event => {
 		event.preventDefault();
 		if (canResume) onResume();
@@ -477,7 +448,6 @@ export function MountRoundDialog({ state, result = null, onResume, onMenu, backg
 		const action = event.target.closest("button")?.dataset.action;
 		if (action === "resume") onResume();
 		if (action === "menu") onMenu();
-		if (action === "background") UpdateBackgroundLabel(onToggleBackground());
 	});
 	dialog.addEventListener("keydown", event => {
 		if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -506,22 +476,22 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 			<canvas class="noise" width="240" height="135" aria-hidden="true"></canvas>
 			<div class="frame" aria-hidden="true"></div>
 			<header>
-				<span class="live">CH-00 LIVE</span>
+				<span class="live">КАНАЛ 00 • ЭФИР</span>
 				<div class="ticker" aria-label="Новости арены"><div class="track"></div></div>
 			</header>
 			<main>
-				<span class="antenna" aria-hidden="true">[ ANTENNA 00 ]</span>
-				<span class="tracking" aria-hidden="true">VHS-TRACKING</span>
+				<span class="antenna" aria-hidden="true">[ АНТЕННА 00 ]</span>
+				<span class="tracking" aria-hidden="true">ТРЕКИНГ</span>
 				<div>
-					<p class="kicker">PIRATE FREQUENCY // VEHICULAR COMBAT NETWORK</p>
+					<p class="kicker">ПИРАТСКАЯ ЧАСТОТА // АВТОБОИ</p>
 					<h1 aria-label="CHANNEL ZERO"><canvas aria-hidden="true"></canvas><canvas class="logo-echo" aria-hidden="true"></canvas></h1>
-					<p class="tagline">NO RULES. NO RE-RUNS. JUST SURVIVE.</p>
+					<p class="tagline">БЕЗ ПРАВИЛ. БЕЗ ПОВТОРОВ. ВЫЖИВИ.</p>
 				</div>
 				<div class="panel" data-panel="home">
-					<p class="legend">SELECT TRANSMISSION</p>
-					${Action("start", "START", "01", "››", "Начать")}
-					${Action("options", "OPTIONS", "02", "+", "Настройки")}
-					${Action("exit", "EXIT", "03", "×", "Выход")}
+					<p class="legend">ВЫБЕРИТЕ ПЕРЕДАЧУ</p>
+					${Action("start", "НАЧАТЬ", "01", "››", "Начать")}
+					${Action("options", "НАСТРОЙКИ", "02", "+", "Настройки")}
+					${Action("exit", "ВЫХОД", "03", "×", "Выход")}
 				</div>
 				<div class="panel" data-panel="roles" hidden>
 					<p class="legend">ВЫБЕРИТЕ РОЛЬ</p>
@@ -538,15 +508,15 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 					${Action("back", "НАЗАД", "", "‹")}
 				</div>
 				<div class="panel" data-panel="exit" hidden>
-					<p class="legend">SIGNAL LOST · ЭФИР ОСТАНОВЛЕН</p>
+					<p class="legend">СИГНАЛ ПОТЕРЯН · ЭФИР ОСТАНОВЛЕН</p>
 					${Action("back", "ВЕРНУТЬСЯ В ЭФИР", "", "›")}
 				</div>
-				<p class="hint">[ ↑ ↓ ] ВЫБОР &nbsp; [ ENTER ] ПОДТВЕРДИТЬ</p>
+				<p class="hint">[ ↑ ↓ ] ВЫБОР &nbsp; [ ВВОД ] ПОДТВЕРДИТЬ</p>
 			</main>
 			<footer aria-hidden="true">
 				<div class="telemetry">
-					<span><b>ARENA_07</b>BLACK FOG // STANDBY</span>
-					<span><b>CH-00 // LIVE</b>UNLICENSED BROADCAST</span>
+					<span><b>АРЕНА 07</b>ЧЁРНЫЙ ТУМАН // ОЖИДАНИЕ</span>
+					<span><b>КАНАЛ 00 // ЭФИР</b>ПИРАТСКАЯ ТРАНСЛЯЦИЯ</span>
 				</div>
 				<div class="wave"></div>
 			</footer>
@@ -586,7 +556,7 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 			}
 			lastHeadline = queue.pop();
 			const item = document.createElement("span");
-			item.textContent = `${lastHeadline} •`;
+			item.textContent = `${lastHeadline} • `;
 			track.append(item);
 		}
 	}
@@ -625,16 +595,27 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 		if ((activePanel === "exit") !== (name === "exit")) onStandby(name === "exit");
 		activePanel = name;
 		screen.classList.toggle("standby", name === "exit");
-		find(".live").textContent = name === "exit" ? "CH-00 OFFLINE" : "CH-00 LIVE";
+		find(".live").textContent = name === "exit" ? "КАНАЛ 00 • НЕТ СВЯЗИ" : "КАНАЛ 00 • ЭФИР";
 		for (const panel of root.querySelectorAll(".panel")) panel.hidden = panel.dataset.panel !== name;
 		const panel = find(`[data-panel="${name}"]`);
 		const firstControl = panel.querySelector("button, input");
 		(panel.querySelector(`[data-action="${focusAction}"]`) ?? firstControl).focus();
 		find(".hint").textContent = name === "options"
-			? "[ TAB ] ВЫБОР   [ ← → ] ГРОМКОСТЬ   [ ESC ] НАЗАД"
-			: name === "roles" ? "[ ↑ ↓ ] РОЛЬ   [ TAB ] ПАРАМЕТРЫ   [ ESC ] НАЗАД"
-				: "[ ↑ ↓ ] ВЫБОР   [ ENTER ] ПОДТВЕРДИТЬ";
+			? "[ ТАБ ] ВЫБОР   [ ← → ] ГРОМКОСТЬ   [ ОТМЕНА ] НАЗАД"
+			: name === "roles" ? "[ ↑ ↓ ] РОЛЬ   [ ТАБ ] ПАРАМЕТРЫ   [ ОТМЕНА ] НАЗАД"
+				: "[ ↑ ↓ ] ВЫБОР   [ ВВОД ] ПОДТВЕРДИТЬ";
 		SyncMotion();
+	}
+
+	function ExitGame() {
+		// Если браузер оставит вкладку открытой, эфир уже остановлен.
+		previousAction = "exit";
+		ShowPanel("exit");
+		if (typeof globalThis.nw?.App?.quit === "function") {
+			globalThis.nw.App.quit();
+			return;
+		}
+		window.close();
 	}
 
 	BindRange(find("#hunter-count"), count, onCount);
@@ -646,10 +627,11 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 	root.addEventListener("click", event => {
 		const button = event.target.closest("button");
 		if (!button) return;
-		onInteract();
 		const action = button.dataset.action;
+		if (action === "exit") return ExitGame();
+		onInteract();
 		if (action === "back") ShowPanel("home", previousAction);
-		if (action === "start" || action === "options" || action === "exit") {
+		if (action === "start" || action === "options") {
 			previousAction = action;
 			ShowPanel(action === "start" ? "roles" : action);
 		}

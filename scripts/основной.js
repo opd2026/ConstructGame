@@ -319,17 +319,10 @@ function ShowPopup(runtime, state, result = null)
 	if (CloseRoundDialog) return;
 
 	const pause = state === "pause";
-	const backgroundPaused = !pause && RoundScene.reducedMotion;
-	if (pause || backgroundPaused) runtime.timeScale = 0;
+	if (pause || RoundScene.reducedMotion) runtime.timeScale = 0;
 	CloseRoundDialog = MountRoundDialog({
 		state,
 		result,
-		backgroundPaused,
-		onToggleBackground: () => {
-			const stopped = runtime.timeScale !== 0;
-			runtime.timeScale = stopped ? 0 : 1;
-			return stopped;
-		},
 		onResume: () => {
 			CloseRoundDialog?.();
 			CloseRoundDialog = undefined;
@@ -541,9 +534,11 @@ function UpdateArenaHud(runtime)
 	}
 	ArenaHud.update({
 		timeLeft: Math.ceil(GameTimeLeft),
-		hunters: hunters.length,
-		hunterTotal: PoolKeep.length,
-		monsterHp: HP / HPMax,
+		// Порядок значков сохраняется даже после окончательного выбытия.
+		hunterStates: PoolKeep.map(hunter => {
+			if (hunter.dead || hunter.lives <= 0) return "empty";
+			return hunter.downed ? "half" : "full";
+		}),
 		playerHp: PlayerIsMonster ? null : (Player && !Player.dead ? Player.hp / EnemyMaxHp : 0),
 		lives: PlayerIsMonster ? hunters.reduce((total, hunter) => total + hunter.lives, 0) : Player?.lives ?? 0,
 		livesTotal: HunterLives * (PlayerIsMonster ? PoolKeep.length : 1),
@@ -553,16 +548,6 @@ function UpdateArenaHud(runtime)
 		nextEvent: EventTimeLeft + 0.001 < GameTimeLeft ? NextEvent : "",
 		eventTimeLeft: Math.ceil(EventTimeLeft),
 		warning: EventTimeLeft <= EventWarning,
-		vehicles: [runtime.objects.car.getFirstInstance(), ...hunters]
-			.filter(car => car.isVisible && !car.downed)
-			.map(car => {
-				const point = WorldToScreen(runtime, car.x, car.y);
-				const radius = Math.abs(car.width) * runtime.layout.scale / 2 + 24;
-				return {
-					x: point.x / runtime.viewportWidth, y: point.y / runtime.viewportHeight,
-					rx: radius / runtime.viewportWidth, ry: radius / runtime.viewportHeight,
-				};
-			}),
 		boostCharge: PlayerIsMonster ? Math.round(BoostLeft / BoostMax * 100) : null,
 		recovering: BoostLocked,
 		ammo: !PlayerIsMonster && Player && !Player.downed && !Player.dead ? HunterData(Player).ammo : null,
