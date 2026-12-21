@@ -60,35 +60,142 @@ const HunterBarWidth = 58;
 // ===== Имена макетов =====
 const MENU_LAYOUT = "Меню";
 const GAME_LAYOUT = "Макет 1";
-// Тип укрытия и его прямоугольник: x, y, ширина, высота.
-const ArenaLayouts = [
-	// Перекрёсток: прямые линии через центр и обход по внешнему кольцу.
-	[
-		["wall", 540, 344, 300, 48], ["Barrier", 1464, 348, 160, 46],
-		["Container", 1780, 536, 112, 112], ["block", 412, 648, 128, 64],
-		["wall", 1464, 904, 300, 48], ["Barrier", 680, 908, 160, 46],
+// Арены: x, y, ширина, высота.
+const ArenaLayouts = [{
+	id: "field",
+	name: "Базовая",
+	cover: [
+		["wall", 1001, 207, 1070, 62],
+		["wall", 741, 549, 63, 880], ["wall", 2268, 549, 63, 880],
+		["BarrierIntact", 1485, 48, 97, 159],
+		["BlockIntact", 191, 819, 141, 90], ["BlockIntact", 486, 819, 141, 90],
+		["BlockIntact", 2445, 819, 141, 90], ["BlockIntact", 2737, 819, 141, 90],
+		["Container", 48, 1540, 143, 140], ["Container", 2878, 1540, 143, 140],
+		["BarrelIntact", 683, 209, 126, 78], ["BarrelIntact", 2299, 354, 126, 78],
+		["BarrelIntact", 1478, 444, 126, 78], ["BarrelIntact", 1774, 617, 126, 78],
+		["BarrelIntact", 1317, 1066, 126, 78], ["BarrelIntact", 1874, 1279, 126, 78],
+		["BarrelIntact", 554, 1426, 126, 78],
 	],
-	// Шикана: три поперечных укрытия разбивают прямую погоню.
-	[
-		["Barrier", 500, 475, 46, 160], ["wall", 760, 288, 48, 320],
-		["wall", 1480, 688, 48, 320], ["Container", 1780, 500, 112, 112],
-		["block", 910, 896, 128, 64], ["Barrier", 1264, 332, 160, 46],
-		["Container", 500, 890, 112, 112],
+	pickups: [{ x: 1346, y: 131 }, { x: 1721, y: 131 }, { x: 1534, y: 852 }],
+	spawns: { monster: [1536, 1050], hunters: [[2670, 300], [2670, 1430], [400, 300], [400, 1430]] },
+}, {
+	id: "maze",
+	name: "Лабиринт",
+	cover: [
+		["wall", 301, 48, 63, 265], ["wall", 1047, 48, 66, 265],
+		["wall", 1796, 48, 66, 416], ["wall", 1862, 403, 255, 61],
+		["wall", 599, 400, 66, 193], ["wall", 48, 593, 1065, 61],
+		["wall", 536, 654, 63, 593], ["wall", 235, 847, 66, 579],
+		["wall", 1388, 400, 63, 581], ["wall", 834, 917, 554, 64],
+		["wall", 1110, 981, 66, 182],
+		["wall", 1796, 925, 66, 244], ["wall", 1862, 925, 255, 65],
+		["wall", 2358, 925, 322, 65], ["wall", 2616, 990, 64, 179],
+		["wall", 2642, 311, 63, 413], ["wall", 2705, 660, 319, 64],
+		["wall", 834, 1247, 66, 179], ["wall", 1110, 1364, 752, 62],
+		["wall", 2616, 1389, 64, 291],
+		["BlockIntact", 2312, 389, 141, 89], ["BlockIntact", 820, 1484, 95, 140],
+		["block", 1629, 612, 167, 163], ["BarrierIntact", 217, 1473, 98, 159],
+		["Container", 2169, 1188, 143, 140],
 	],
-	// Прямые: длинные линии разгона и выходы через края.
-	[
-		["wall", 380, 355, 748, 48], ["wall", 1180, 893, 744, 48],
-		["Container", 1340, 323, 112, 112], ["Container", 800, 861, 112, 112],
-		["Barrier", 500, 716, 160, 46], ["block", 1676, 524, 128, 64],
+	pickups: [
+		{ x: 140, y: 171 }, { x: 2852, y: 548 }, { x: 2080, y: 682 },
+		{ x: 140, y: 1543 }, { x: 2852, y: 1543 },
 	],
-	// Два угла: можно разорвать линию огня и выехать с другой стороны.
-	[
-		["wall", 476, 528, 288, 48], ["wall", 476, 576, 48, 240], ["Container", 764, 496, 112, 112],
-		["wall", 1540, 720, 288, 48], ["wall", 1780, 480, 48, 240], ["block", 1476, 712, 64, 64],
-		["Barrier", 1080, 320, 160, 46], ["Barrier", 1064, 940, 160, 46],
+	spawns: { monster: [1552, 1088], hunters: [[2470, 221], [2370, 1507], [461, 403], [404, 1353]] },
+}, {
+	id: "half",
+	name: "Половинная",
+	cover: [
+		["wall", 350, 244, 65, 418],
+		["wall", 695, 417, 65, 481], ["wall", 48, 832, 647, 66],
+		["wall", 1052, 183, 65, 453], ["wall", 1117, 183, 357, 63],
+		["wall", 1052, 832, 422, 64],
+		["wall", 403, 1096, 714, 66], ["wall", 1052, 1162, 65, 315],
+		["Barrier", 117, 1101, 160, 56],
+		["BarrierIntact", 1486, 153, 98, 160], ["BarrierIntact", 1486, 363, 98, 160],
+		["BarrierIntact", 1486, 574, 98, 160], ["BarrierIntact", 1486, 784, 98, 160],
+		["BarrierIntact", 1486, 994, 98, 160], ["BarrierIntact", 1486, 1205, 98, 160],
+		["BarrierIntact", 1486, 1415, 98, 160],
+		["BlockIntact", 1038, 1514, 93, 140],
 	],
-];
-let PreviousArenaLayout = -1;
+	pickups: [
+		{ x: 221, y: 204 }, { x: 221, y: 1313 }, { x: 479, y: 1412 },
+		{ x: 221, y: 1519 }, { x: 2851, y: 853 },
+	],
+	spawns: { monster: [2070, 853], hunters: [[2621, 305], [2621, 1472], [561, 258], [752, 1426]] },
+}, {
+	id: "destructible",
+	name: "Разрушаемая",
+	cover: [
+		["wall", 1617, 48, 63, 817],
+		["wall", 48, 833, 420, 62], ["wall", 405, 895, 63, 220],
+		["wall", 405, 1300, 63, 380], ["wall", 1504, 1344, 64, 336],
+		["block", 386, 327, 167, 160],
+		["BlockIntact", 898, 89, 94, 138], ["BlockIntact", 898, 256, 94, 140],
+		["BlockIntact", 898, 426, 94, 139], ["BlockIntact", 898, 595, 94, 137],
+		["BlockIntact", 898, 762, 94, 140],
+		["BlockIntact", 1049, 810, 141, 92], ["BlockIntact", 1246, 810, 143, 92],
+		["BlockIntact", 1431, 810, 144, 92],
+		["BlockIntact", 2185, 153, 94, 111], ["BlockIntact", 2185, 270, 94, 111],
+		["BlockIntact", 2185, 387, 94, 111],
+		["BlockIntact", 2604, 785, 143, 92], ["BlockIntact", 2776, 785, 141, 92],
+		["BlockIntact", 391, 1138, 92, 139],
+		["BlockIntact", 898, 1204, 94, 140], ["BlockIntact", 898, 1373, 94, 140],
+		["BlockIntact", 898, 1540, 94, 140],
+		["BlockIntact", 1995, 1206, 97, 138], ["BlockIntact", 1995, 1362, 97, 137],
+		["BlockIntact", 1995, 1517, 97, 140],
+		["BarrierIntact", 1998, 517, 94, 158], ["BarrierIntact", 1998, 705, 94, 158],
+		["BarrierIntact", 1998, 904, 94, 160],
+		["BarrierIntact", 2153, 517, 164, 94], ["BarrierIntact", 2376, 517, 164, 94],
+		["BarrierIntact", 2441, 645, 99, 158], ["BarrierIntact", 2441, 838, 99, 158],
+		["BarrierIntact", 2441, 1032, 99, 160],
+		["BarrierIntact", 1998, 1099, 162, 93], ["BarrierIntact", 2218, 1099, 165, 93],
+		["BarrierIntact", 1037, 1204, 164, 96], ["BarrierIntact", 1246, 1204, 164, 96],
+		["BarrierIntact", 1455, 1204, 162, 96],
+		["BarrelIntact", 628, 664, 127, 78], ["BarrelIntact", 1241, 586, 127, 78],
+		["BarrelIntact", 2444, 217, 127, 78], ["BarrelIntact", 2754, 1220, 127, 78],
+		["BarrelIntact", 2441, 1421, 127, 78],
+	],
+	pickups: [
+		{ x: 205, y: 1009 }, { x: 205, y: 1556 }, { x: 2193, y: 712 },
+		{ x: 2355, y: 851 }, { x: 2244, y: 1021 },
+	],
+	spawns: { monster: [1727, 1032], hunters: [[2796, 483], [2808, 1490], [295, 597], [650, 1450]] },
+	// Закрытые секции предназначены для прорыва, а не для возрождения машин.
+	spawnExclusions: [
+		[992, 48, 1617, 810], [982, 1300, 1504, 1680],
+		[48, 895, 405, 1680], [2092, 611, 2441, 1099],
+	],
+}, {
+	id: "checkerboard",
+	name: "Шахматная",
+	cover: [
+		["wall", 462, 309, 64, 315], ["wall", 984, 309, 64, 315],
+		["wall", 1504, 309, 64, 315], ["wall", 2024, 309, 64, 315],
+		["wall", 2546, 309, 64, 315],
+		["wall", 214, 706, 64, 318], ["wall", 724, 706, 64, 318],
+		["wall", 1244, 706, 64, 318], ["wall", 1764, 706, 64, 318],
+		["wall", 2284, 706, 64, 318], ["wall", 2794, 706, 64, 318],
+		["wall", 462, 1143, 64, 318], ["wall", 984, 1143, 64, 318],
+		["wall", 1504, 1143, 64, 318], ["wall", 2024, 1143, 64, 318],
+		["wall", 2546, 1143, 64, 318],
+		["BlockIntact", 969, 795, 94, 140], ["BlockIntact", 1489, 795, 94, 140],
+		["BlockIntact", 2009, 795, 94, 140],
+		["BarrierIntact", 1488, 101, 96, 160], ["BarrierIntact", 1488, 1504, 96, 160],
+		["BarrierIntact", 708, 1221, 96, 160], ["BarrierIntact", 2268, 1221, 96, 160],
+		["BarrelIntact", 1212, 1259, 128, 78], ["BarrelIntact", 1732, 1259, 128, 78],
+		["Container", 189, 112, 146, 142], ["Container", 2737, 112, 146, 142],
+		["Container", 683, 1538, 146, 142], ["Container", 2243, 1538, 146, 142],
+	],
+	pickups: [
+		{ x: 744, y: 443 }, { x: 2328, y: 443 },
+		{ x: 1036, y: 1571 }, { x: 1276, y: 1571 },
+		{ x: 1796, y: 1571 }, { x: 2036, y: 1571 },
+	],
+	spawns: { monster: [1536, 1065], hunters: [[2578, 220], [2578, 1540], [494, 220], [494, 1540]] },
+}];
+let SelectedArenaIds = ArenaLayouts.map(arena => arena.id);
+let CurrentArenaLayout;
 let ArenaViewBounds;
 
 // ===== Запуск =====
@@ -116,12 +223,12 @@ runOnStartup(async runtime =>
 });
 
 // ===== Меню: кнопки выбора роли =====
-let CloseChannelTransition;
+let ChannelTransition;
 
 function SwitchChannel(runtime, layout)
 {
-	if (CloseChannelTransition) return;
-	CloseChannelTransition = MountChannelTransition(() => {
+	if (ChannelTransition) return;
+	ChannelTransition = MountChannelTransition(() => {
 		try
 		{
 			runtime.goToLayout(layout);
@@ -136,27 +243,53 @@ function SwitchChannel(runtime, layout)
 
 function FinishChannelTransition()
 {
-	CloseChannelTransition?.();
-	CloseChannelTransition = undefined;
+	ChannelTransition?.close();
+	ChannelTransition = undefined;
+}
+
+function RevealChannelTransition(runtime, waitForDraw = false)
+{
+	const transition = ChannelTransition;
+	if (!transition) return;
+
+	const reveal = () => transition.reveal(() => {
+		if (ChannelTransition !== transition) return;
+		FinishChannelTransition();
+		if (waitForDraw) runtime.timeScale = 1;
+		else MainMenu?.focus();
+	});
+	if (!waitForDraw)
+	{
+		reveal();
+		return;
+	}
+
+	// Раунд начинается после первого отрисованного кадра и снятия помех.
+	runtime.timeScale = 0;
+	const layer = runtime.layout.getLayer("HUD");
+	const onDraw = () => {
+		layer.removeEventListener("afterdraw", onDraw);
+		reveal();
+	};
+	layer.addEventListener("afterdraw", onDraw);
 }
 
 const MenuTheme = "main_menu_theme.opus";
 // Имя импортированного файла проекта с зацикленной нарезкой арены.
 const MenuFootage = "";
-let UnmountMenu;
+let MainMenu;
 
 function StartMenu(runtime)
 {
 	RoundScene = null;
 	runtime.mouse?.setCursorStyle("default");
-	FinishChannelTransition();
 	ClearRoundMenu();
 	ArenaHud?.remove();
 	ArenaHud = undefined;
-	UnmountMenu?.();
+	MainMenu?.remove();
 	StartAudioScene(runtime, MenuTheme);
 	runtime.timeScale = 1;
-	UnmountMenu = MountMainMenu({
+	MainMenu = MountMainMenu({
 		count: HunterCount,
 		minCount: HunterCountMin,
 		maxCount: HunterCountMax,
@@ -165,6 +298,9 @@ function StartMenu(runtime)
 		maxLives: HunterLivesMax,
 		musicVolume: AudioChannels.music.volume,
 		effectsVolume: AudioChannels.effects.volume,
+		arenas: ArenaLayouts.map(({ id, name }) => ({ id, name })),
+		selectedArenaIds: SelectedArenaIds,
+		onArenas: ids => { SelectedArenaIds = ids; },
 		onCount: count => { HunterCount = count; },
 		onLives: lives => { HunterLives = lives; },
 		onMusicVolume: value => SetChannelVolume(AudioChannels.music, value),
@@ -180,13 +316,14 @@ function StartMenu(runtime)
 		},
 		footage: MenuFootage ? runtime.assets.getProjectFileUrl(MenuFootage) : null,
 	});
+	RevealChannelTransition(runtime);
 }
 
 // ===== Начало игры =====
 function StartGame(runtime)
 {
-	UnmountMenu?.();
-	UnmountMenu = undefined;
+	MainMenu?.remove();
+	MainMenu = undefined;
 	StartAudioScene(runtime, PlayerIsMonster ? "monsters_theme.mp3" : "hunters_theme.mp3");
 	if (AudioCtx)
 		for (const cue of ["success.mp3", "failure.mp3"]) LoadClip(cue).catch(() => {});
@@ -206,6 +343,7 @@ function StartGame(runtime)
 
 	ResetEvents();
 	BuildArenaCover(runtime);
+	PositionArenaVehicles(runtime);
 	ArenaViewBounds = runtime.objects.ArenaExterior.getFirstInstance().getBoundingBox();
 	NavigationGrids.clear();
 	HunterFormationAt = 0;
@@ -243,19 +381,26 @@ function StartGame(runtime)
 	runtime.mouse?.setCursorStyle(PlayerIsMonster ? "default" : "crosshair");
 	UpdateHealthBars(runtime);
 	UpdateArenaHud(runtime);
-	FinishChannelTransition();
+	RevealChannelTransition(runtime, true);
 }
 
 function BuildArenaCover(runtime)
 {
-	const candidates = ArenaLayouts.filter((_, index) => index !== PreviousArenaLayout);
-	const layout = candidates[RandInt(0, candidates.length - 1)];
-	PreviousArenaLayout = ArenaLayouts.indexOf(layout);
-	const mirror = Math.random() < 0.5;
+	const candidates = ArenaLayouts.filter(arena => SelectedArenaIds.includes(arena.id));
+	const pool = candidates.length ? candidates : ArenaLayouts;
+	CurrentArenaLayout = pool[RandInt(0, pool.length - 1)];
 
-	for (const [model, left, y, width, height] of layout)
+	for (const [model, x, y, width, height] of CurrentArenaLayout.cover)
 	{
-		const x = mirror ? runtime.layout.width - left - width : left;
+		const destructible = ObstacleTypes.find(type => type.name + "Intact" === model);
+		if (destructible)
+		{
+			const rotated = (width > height) !== (destructible.intact[0] > destructible.intact[1]);
+			CreateArenaObstacle(runtime, destructible, { x: x + width / 2, y: y + height / 2,
+				bounds: { left: x, right: x + width, top: y, bottom: y + height } },
+				rotated, rotated ? height : width, rotated ? width : height, true);
+			continue;
+		}
 		const verticalWall = model === "wall" && height > width;
 		const solid = runtime.objects.wall.createInstance("Слой 0", verticalWall ? x + width : x, y);
 		solid.width = verticalWall ? height : width;
@@ -281,6 +426,15 @@ function BuildArenaCover(runtime)
 		prop.angle = vertical ? Math.PI / 2 : 0;
 		prop.isVisible = true;
 	}
+}
+
+function PositionArenaVehicles(runtime)
+{
+	const { monster, hunters } = CurrentArenaLayout.spawns;
+	const car = runtime.objects.car.getFirstInstance();
+	[car.x, car.y] = monster;
+	for (const [index, hunter] of runtime.objects.enemy.getAllInstances().entries())
+		[hunter.x, hunter.y] = hunters[index];
 }
 
 let ArenaHud;
@@ -1206,7 +1360,7 @@ function FinishRound(runtime, winner)
 	RoundScene = {
 		elapsed: 0, reducedMotion, vehicles,
 		camera: { x: layout.scrollX, y: layout.scrollY, scale: layout.scale },
-		effects: [...ArenaObstacles.map(obstacle => obstacle.sprite), ...FireZones.flatMap(zone => [zone.base, zone.flames])]
+		effects: [...ArenaObstacles.filter(obstacle => !obstacle.permanent).map(obstacle => obstacle.sprite), ...FireZones.flatMap(zone => [zone.base, zone.flames])]
 			.map(sprite => ({ sprite, opacity: sprite.opacity })),
 		dialogShown: false,
 	};
@@ -1393,7 +1547,7 @@ function UpdateArenaEffects(runtime, car)
 			CurrentEvent = "";
 		}
 	}
-	if (CurrentEvent === EVENT_WALLS) UpdateArenaObstacles(runtime);
+	UpdateArenaObstacles(runtime);
 	if (CurrentEvent === EVENT_FIRE) UpdateFire(runtime, car);
 	UpdateDarkness(runtime);
 }
@@ -1408,7 +1562,7 @@ function StartEvent(runtime, name)
 	if (name === EVENT_WALLS)
 	{
 		SpawnArenaObstacles(runtime);
-		return ArenaObstacles.length > 0;
+		return ArenaObstacles.some(obstacle => !obstacle.permanent);
 	}
 	if (name === EVENT_FIRE)
 	{
@@ -1730,6 +1884,9 @@ function SpawnArenaObstacles(runtime)
 	const cars = [runtime.objects.car.getFirstInstance(), ...runtime.objects.enemy.instances()];
 	const carBounds = cars.filter(car => car && !car.dead && !car.downed).map(car => car.getBoundingBox());
 	const wallBounds = Instances(runtime, CFG.WallType).map(wall => wall.getBoundingBox());
+	for (const point of CurrentArenaLayout.pickups)
+		wallBounds.push({ left: point.x - PickupSize / 2, right: point.x + PickupSize / 2,
+			top: point.y - PickupSize / 2, bottom: point.y + PickupSize / 2 });
 	const pool = [...ObstacleTypes, ...ObstacleTypes];
 	while (pool.length)
 	{
@@ -1742,27 +1899,32 @@ function SpawnArenaObstacles(runtime)
 			wallBounds, carBounds, ArenaObstacles.map(obstacle => obstacle.bounds));
 		if (!point) continue;
 
-		const sprite = type.createInstance("Слой 0", point.x, point.y);
-		sprite.setAnimation(model.name + "Intact");
-		sprite.width = visualWidth;
-		sprite.height = visualHeight;
-		sprite.angle = rotated ? Math.PI / 2 : 0;
-		sprite.opacity = 0;
-		sprite.isVisible = true;
-		sprite.isCollisionEnabled = true;
-
-		// Стандартный Solid остаётся доступен навигации, машинам и проверке попаданий.
-		const width = (rotated ? visualHeight : visualWidth) * 0.88;
-		const height = (rotated ? visualWidth : visualHeight) * 0.88;
-		const solid = runtime.objects.wall.createInstance("Слой 0", point.x - width / 2, point.y - height / 2);
-		solid.width = width;
-		solid.height = height;
-		solid.angle = 0;
-		solid.isVisible = false;
-		const obstacle = { ...point, model, hp: model.hp, sprite, solid, phase: "intact", contacts: new Set() };
-		ObstacleSolids.set(solid, obstacle);
-		ArenaObstacles.push(obstacle);
+		CreateArenaObstacle(runtime, model, point, rotated, visualWidth, visualHeight);
 	}
+}
+
+function CreateArenaObstacle(runtime, model, point, rotated, visualWidth, visualHeight, permanent = false)
+{
+	const sprite = runtime.objects.ArenaObstacle.createInstance("Слой 0", point.x, point.y);
+	sprite.setAnimation(model.name + "Intact");
+	sprite.width = visualWidth;
+	sprite.height = visualHeight;
+	sprite.angle = rotated ? Math.PI / 2 : 0;
+	sprite.opacity = permanent ? 1 : 0;
+	sprite.isVisible = true;
+	sprite.isCollisionEnabled = true;
+
+	// Стандартный Solid остаётся доступен навигации, машинам и проверке попаданий.
+	const width = (rotated ? visualHeight : visualWidth) * 0.88;
+	const height = (rotated ? visualWidth : visualHeight) * 0.88;
+	const solid = runtime.objects.wall.createInstance("Слой 0", point.x - width / 2, point.y - height / 2);
+	solid.width = width;
+	solid.height = height;
+	solid.angle = 0;
+	solid.isVisible = false;
+	const obstacle = { ...point, model, hp: model.hp, sprite, solid, permanent, visualWidth, visualHeight, phase: "intact", contacts: new Set() };
+	ObstacleSolids.set(solid, obstacle);
+	ArenaObstacles.push(obstacle);
 }
 
 function RemoveObstacleSolid(obstacle)
@@ -1791,8 +1953,8 @@ function DamageArenaObstacle(runtime, obstacle, vehicle, impactSpeed)
 		if (obstacle.phase !== "breaking") return;
 		const { model, sprite } = obstacle;
 		sprite.setAnimation(model.name + "Broken");
-		sprite.width = model.broken[0] * model.scale;
-		sprite.height = model.broken[1] * model.scale;
+		sprite.width = obstacle.visualWidth * model.broken[0] / model.intact[0];
+		sprite.height = obstacle.visualHeight * model.broken[1] / model.intact[1];
 		sprite.moveToBottom();
 		obstacle.phase = "broken";
 	}, Math.max(obstacle.sprite.width, obstacle.sprite.height) * 1.6);
@@ -1815,7 +1977,7 @@ function UpdateArenaObstacles(runtime)
 
 	for (const obstacle of ArenaObstacles)
 	{
-		obstacle.sprite.opacity = opacity;
+		if (!obstacle.permanent) obstacle.sprite.opacity = opacity;
 		for (const car of obstacle.contacts)
 		{
 			const gap = obstacle.phase === "intact" ? 32 : 8;
@@ -1847,11 +2009,12 @@ function RemoveArenaObstacles()
 {
 	for (const obstacle of ArenaObstacles)
 	{
+		if (obstacle.permanent) continue;
 		obstacle.phase = "removed";
 		RemoveObstacleSolid(obstacle);
 		obstacle.sprite.destroy();
 	}
-	ArenaObstacles = [];
+	ArenaObstacles = ArenaObstacles.filter(obstacle => obstacle.permanent);
 }
 
 // Car разворачивает вектор при контакте с Solid. Касательную проходим до этого вручную.
@@ -2134,6 +2297,8 @@ function FindSafePoint(runtime, hunter, mates, preferHidden = false)
 	const consider = (x, y) =>
 	{
 		const point = { x, y };
+		if (CurrentArenaLayout.spawnExclusions?.some(([left, top, right, bottom]) =>
+			x >= left && x <= right && y >= top && y <= bottom)) return false;
 		if (InFire(point, 80)) return false;
 		hunter.x = x;
 		hunter.y = y;
@@ -2580,18 +2745,13 @@ const PickupTypes =
 ];
 const PickupLayer = "Слой 0";      // слой, на котором появляются пикапы
 const PickupSize = 50;             // размер пикапа в пикселях (по большей стороне картинки, пропорции сохраняются)
-const PickupFirstDelay = 5;        // секунд от начала раунда до первого пикапа
+const PickupFirstDelay = 5;        // секунд до первой проверки свободных точек
 const PickupInterval = 10;         // каждые столько секунд появляется новый пикап
-const PickupMax = 4;               // сколько пикапов одновременно лежит на арене
-const PickupLifetime = 25;         // секунд лежит, если никто не взял (0 — лежит, пока не возьмут)
 const PickupOnlyWhenHurt = true;   // true — машина с полным HP пикап не берёт, false — берёт любая
-const PickupMargin = 150;          // не появляются ближе этого к краю арены
 const PickupMachineDistance = 200; // ... и ближе этого к любой машине
-const PickupSpacing = 250;         // ... и ближе этого друг к другу
-const PickupTries = 30;            // сколько случайных точек пробуем за одно появление
 
 // ===== Состояние =====
-let Pickups = [];          // лежащие пикапы: { inst, heal, age }
+let Pickups = [];          // лежащие пикапы: { inst, heal, shield, point }
 let PickupTimer = PickupFirstDelay;   // секунд до следующего пикапа
 
 // вызывается в начале раунда (StartGame)
@@ -2613,9 +2773,10 @@ function ResetPickups(runtime)
 		// образцы с макета убираем (иначе они лежали бы на арене, и их никто не считал)
 		for (const old of type.getAllInstances()) old.destroy();
 	}
+	for (const point of CurrentArenaLayout.pickups) SpawnPickup(runtime, point);
 }
 
-// каждый кадр (Tick): появление, срок жизни и подбор
+// каждый кадр (Tick): восстановление и подбор
 function UpdatePickups(runtime, car)
 {
 	const dt = runtime.dt;
@@ -2626,7 +2787,12 @@ function UpdatePickups(runtime, car)
 	if (PickupTimer <= 0)
 	{
 		PickupTimer = PickupInterval;
-		if (Pickups.length < PickupMax) SpawnPickup(runtime);
+		const machines = [car, ...Instances(runtime, CFG.HunterType)];
+		const available = CurrentArenaLayout.pickups.filter(point =>
+			!Pickups.some(pickup => pickup.point === point && !pickup.inst.dead) &&
+			!InFire(point) && !machines.some(machine => machine && !machine.dead && !machine.downed &&
+				Distance(machine, point) < PickupMachineDistance));
+		if (available.length) SpawnPickup(runtime, available[RandInt(0, available.length - 1)]);
 	}
 
 	// подбирать могут Монстр и живые охотники (взорванные и ждущие возрождения — нет)
@@ -2648,15 +2814,6 @@ function UpdatePickups(runtime, car)
 	{
 		const pickup = Pickups[i];
 		if (pickup.inst.dead) { Pickups.splice(i, 1); continue; }
-
-		// никто не взял — пикап пропадает, новый появится в другом месте
-		pickup.age += dt;
-		if (PickupLifetime > 0 && pickup.age >= PickupLifetime)
-		{
-			pickup.inst.destroy();
-			Pickups.splice(i, 1);
-			continue;
-		}
 
 		const taker = machines.find(m => CanTakePickup(car, m, pickup) && m.testOverlap(pickup.inst));
 		if (!taker) continue;
@@ -2713,53 +2870,22 @@ function ShieldMachine(car, machine, seconds)
 	machine.ramCooldown = Math.max(machine.ramCooldown ?? 0, 0.1);    // таран не пройдёт уже в следующем кадре
 }
 
-// создаёт один случайный пикап в свободной точке арены (не нашлось точки — не создаёт)
-function SpawnPickup(runtime)
+// Создаёт аптечку или броню на точке карты.
+function SpawnPickup(runtime, point)
 {
-	const defs = PickupTypes.filter(def => runtime.objects[def.name]);   // только те спрайты, что есть в проекте
+	const defs = PickupTypes.filter(def => runtime.objects[def.name]);
 	if (defs.length === 0) return;
-
 	const def = defs[RandInt(0, defs.length - 1)];
-	const inst = runtime.objects[def.name].createInstance(PickupLayer, 0, 0);
-
-	// большая сторона картинки = PickupSize, пропорции сохраняются
+	const inst = runtime.objects[def.name].createInstance(PickupLayer, point.x, point.y);
 	const k = PickupSize / (Math.max(inst.width, inst.height) || PickupSize);
 	inst.width *= k;
 	inst.height *= k;
-
-	if (!PlacePickup(runtime, inst))
+	if (Instances(runtime, CFG.WallType).some(wall => inst.testOverlap(wall)))
 	{
 		inst.destroy();
 		return;
 	}
-	Pickups.push({ inst, heal: def.heal ?? 0, shield: def.shield ?? 0, age: 0 });
-}
-
-// ставит пикап в случайную точку: не у края арены, не рядом с машинами и другими пикапами,
-// не в огне и не в стене
-function PlacePickup(runtime, inst)
-{
-	const layout = runtime.layout;
-	const walls = Instances(runtime, CFG.WallType);
-	const machines = [runtime.objects.car.getFirstInstance(), ...Instances(runtime, CFG.HunterType)];
-
-	for (let i = 0; i < PickupTries; i++)
-	{
-		const p = {
-			x: Rand(PickupMargin, layout.width - PickupMargin),
-			y: Rand(PickupMargin, layout.height - PickupMargin)
-		};
-		if (machines.some(m => m && !m.dead && Distance(m, p) < PickupMachineDistance)) continue;
-		if (Pickups.some(o => !o.inst.dead && Distance(o.inst, p) < PickupSpacing)) continue;
-		if (InFire(p)) continue;
-
-		inst.x = p.x;
-		inst.y = p.y;
-		if (walls.some(w => inst.testOverlap(w))) continue;   // стена на этом месте
-
-		return true;
-	}
-	return false;
+	Pickups.push({ inst, heal: def.heal, shield: def.shield, point });
 }
 
 // ===== Помощники =====
