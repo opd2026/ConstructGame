@@ -110,6 +110,21 @@ h1 canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
 [data-panel="home"] .action:is(:hover,:focus-visible) .face { background-image:var(--hover,var(--art)); }
 [data-panel="options"] { width:min(100%,24rem); }
 [data-panel="roles"] { gap:.65rem; }
+[data-panel="maps"] { gap:.65rem; width:min(100%,24rem); }
+.map-link,.map-all { display:flex; align-items:center; justify-content:space-between; gap:.75rem;
+	min-height:2.75rem; padding:.65rem 1rem; text-align:left; font-size:1rem; font-weight:600;
+	border:1px solid #38515c; background:#090b12dd; }
+.map-link:hover,.map-all:not(:disabled):hover { border-color:var(--cyan); background:#11232d; }
+.map-summary { color:var(--cyan); font-size:.85rem; white-space:nowrap; }
+.map-list { display:grid; gap:.5rem; max-height:min(35vh,18rem); overflow:auto; padding:4px; margin:-4px; }
+.map-option { display:flex; align-items:center; gap:.75rem; min-height:3rem; padding:.65rem 1rem;
+	text-align:left; font-size:1rem; border:1px solid #38515c; background:#090b12dd; cursor:pointer; }
+.map-option:has(:checked) { border-color:var(--cyan); background:#0d2129; }
+.map-option:has(:focus-visible) { outline:2px solid white; outline-offset:-3px; }
+.map-option input { width:1.15rem; height:1.15rem; margin:0; flex:none; accent-color:var(--cyan); cursor:pointer; }
+.map-option input:disabled { opacity:1; cursor:default; }
+.map-all:disabled { color:var(--dim); cursor:default; }
+.map-note { margin:0; color:var(--dim); font-size:.8rem; }
 [data-panel="options"] .action { --accent:var(--pink); }
 [data-panel="options"] .legend { color:var(--pink); letter-spacing:.16em; }
 .range-field { --range-accent:var(--cyan); display:grid; grid-template-columns:1fr auto;
@@ -382,7 +397,8 @@ export function MountChannelTransition(switchLayout) {
 			:host { display:contents; }
 			dialog { position:fixed; inset:0; margin:0; padding:0; border:0;
 				width:100%; height:100%; max-width:none; max-height:none; overflow:hidden;
-				background:#404348; }
+				background:#030407; }
+			dialog::backdrop { background:#030407; }
 			canvas { display:block; width:100%; height:100%; image-rendering:pixelated; }
 			dialog::after { content:""; position:absolute; inset:0; pointer-events:none;
 				background:radial-gradient(ellipse at center,transparent 30%,#02030750),
@@ -401,21 +417,39 @@ export function MountChannelTransition(switchLayout) {
 	document.body.append(host);
 	dialog.showModal();
 
+	const startedAt = performance.now();
+	const minimumDuration = 1400;
 	let noiseTimer;
+	let revealTimer;
+	let revealFrame;
 	function SyncMotion() {
 		clearInterval(noiseTimer);
 		if (!preference.matches) noiseTimer = setInterval(() => DrawNoise(noise), 80);
 	}
 	SyncMotion();
 	preference.addEventListener("change", SyncMotion);
-	const switchTimer = setTimeout(switchLayout, 1400);
+	// Начинаем загрузку, когда шум уже появился, и продолжаем показывать его до готовности сцены.
+	const switchTimer = setTimeout(switchLayout, 240);
 
-	return () => {
-		clearTimeout(switchTimer);
-		clearInterval(noiseTimer);
-		preference.removeEventListener("change", SyncMotion);
-		dialog.close();
-		host.remove();
+	return {
+		reveal(onReveal) {
+			// Даём браузеру вывести отрисованную под шумом сцену перед закрытием диалога.
+			revealFrame = requestAnimationFrame(() => {
+				revealFrame = requestAnimationFrame(() => {
+					const remaining = Math.max(0, minimumDuration - (performance.now() - startedAt));
+					revealTimer = setTimeout(onReveal, remaining);
+				});
+			});
+		},
+		close() {
+			clearTimeout(switchTimer);
+			clearTimeout(revealTimer);
+			cancelAnimationFrame(revealFrame);
+			clearInterval(noiseTimer);
+			preference.removeEventListener("change", SyncMotion);
+			dialog.close();
+			host.remove();
+		},
 	};
 }
 
@@ -465,7 +499,7 @@ export function MountRoundDialog({ state, result = null, onResume, onMenu }) {
 }
 
 export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxLives, musicVolume, effectsVolume,
-	onCount, onLives, onMusicVolume, onEffectsVolume, onPlay, onInteract, onStandby, footage }) {
+	arenas, selectedArenaIds, onArenas, onCount, onLives, onMusicVolume, onEffectsVolume, onPlay, onInteract, onStandby, footage }) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	root.innerHTML = `
@@ -499,6 +533,14 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 					${Action("hunter", "ОХОТНИК", "", "›")}
 					${Range("hunter-count", "Охотников", minCount, maxCount)}
 					${Range("hunter-lives", "Жизней на охотника", minLives, maxLives)}
+					<button class="map-link" type="button" data-action="maps"><span>Карты</span><span class="map-summary"></span></button>
+					${Action("back", "НАЗАД", "", "‹")}
+				</div>
+				<div class="panel" data-panel="maps" hidden>
+					<p class="legend">ВЫБЕРИТЕ КАРТЫ</p>
+					<button class="map-all" type="button" data-action="select-all">Выбрать все <span class="map-summary"></span></button>
+					<div class="map-list" role="group" aria-label="Карты"></div>
+					<p class="map-note">Перед раундом случайно выбирается одна из отмеченных карт.</p>
 					${Action("back", "НАЗАД", "", "‹")}
 				</div>
 				<div class="panel" data-panel="options" hidden>
@@ -533,6 +575,38 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 	let frame = 0;
 	let queue = [];
 	let lastHeadline;
+	const selected = new Set(selectedArenaIds);
+	const mapInputs = arenas.map(arena => {
+		const label = document.createElement("label");
+		label.className = "map-option";
+		const input = document.createElement("input");
+		input.type = "checkbox";
+		input.value = arena.id;
+		const name = document.createElement("span");
+		name.textContent = arena.name;
+		label.append(input, name);
+		find(".map-list").append(label);
+		input.addEventListener("change", () => {
+			onInteract();
+			if (input.checked) selected.add(arena.id);
+			else if (selected.size > 1) selected.delete(arena.id);
+			SyncMaps();
+			onArenas([...selected]);
+		});
+		return input;
+	});
+
+	function SyncMaps() {
+		for (const input of mapInputs) {
+			input.checked = selected.has(input.value);
+			input.disabled = input.checked && selected.size === 1;
+		}
+		const allSelected = selected.size === arenas.length;
+		find(".map-link .map-summary").textContent = allSelected ? "Все ›" : `${selected.size} из ${arenas.length} ›`;
+		find(".map-all .map-summary").textContent = `${selected.size} / ${arenas.length}`;
+		find(".map-all").disabled = allSelected;
+	}
+	SyncMaps();
 
 	for (let index = 0; index < 700; index++) {
 		const bar = document.createElement("i");
@@ -598,11 +672,12 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 		find(".live").textContent = name === "exit" ? "КАНАЛ 00 • НЕТ СВЯЗИ" : "КАНАЛ 00 • ЭФИР";
 		for (const panel of root.querySelectorAll(".panel")) panel.hidden = panel.dataset.panel !== name;
 		const panel = find(`[data-panel="${name}"]`);
-		const firstControl = panel.querySelector("button, input");
+		const firstControl = panel.querySelector("button:not(:disabled), input:not(:disabled)");
 		(panel.querySelector(`[data-action="${focusAction}"]`) ?? firstControl).focus();
 		find(".hint").textContent = name === "options"
 			? "[ ТАБ ] ВЫБОР   [ ← → ] ГРОМКОСТЬ   [ ОТМЕНА ] НАЗАД"
 			: name === "roles" ? "[ ↑ ↓ ] РОЛЬ   [ ТАБ ] ПАРАМЕТРЫ   [ ОТМЕНА ] НАЗАД"
+			: name === "maps" ? "[ ТАБ ] ВЫБОР   [ ПРОБЕЛ ] ОТМЕТИТЬ   [ ОТМЕНА ] НАЗАД"
 				: "[ ↑ ↓ ] ВЫБОР   [ ВВОД ] ПОДТВЕРДИТЬ";
 		SyncMotion();
 	}
@@ -630,7 +705,17 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 		const action = button.dataset.action;
 		if (action === "exit") return ExitGame();
 		onInteract();
-		if (action === "back") ShowPanel("home", previousAction);
+		if (action === "back") {
+			if (activePanel === "maps") ShowPanel("roles", "maps");
+			else ShowPanel("home", previousAction);
+		}
+		if (action === "maps") ShowPanel("maps");
+		if (action === "select-all") {
+			for (const arena of arenas) selected.add(arena.id);
+			SyncMaps();
+			onArenas([...selected]);
+			mapInputs[0]?.focus();
+		}
 		if (action === "start" || action === "options") {
 			previousAction = action;
 			ShowPanel(action === "start" ? "roles" : action);
@@ -643,10 +728,11 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 	function OnMenuKeydown(event) {
 		if (event.key === "Escape" && activePanel !== "home") {
 			event.preventDefault();
-			ShowPanel("home", previousAction);
+			if (activePanel === "maps") ShowPanel("roles", "maps");
+			else ShowPanel("home", previousAction);
 		}
 		if (root.activeElement?.matches("input") || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
-		const buttons = [...find(`[data-panel="${activePanel}"]`).querySelectorAll("button")];
+		const buttons = [...find(`[data-panel="${activePanel}"]`).querySelectorAll("button:not(:disabled)")];
 		const index = buttons.indexOf(root.activeElement);
 		event.preventDefault();
 		const step = event.key === "ArrowDown" ? 1 : -1;
@@ -669,13 +755,18 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 		SyncMotion();
 	}).catch(error => console.warn("Menu footage unavailable", error));
 
-	return () => {
-		cancelAnimationFrame(frame);
-		document.removeEventListener("keydown", OnMenuKeydown);
-		preference.removeEventListener("change", SyncMotion);
-		resize.disconnect();
-		video?.pause();
-		host.remove();
+	return {
+		focus() {
+			find(`[data-panel="${activePanel}"] button:not(:disabled), [data-panel="${activePanel}"] input:not(:disabled)`)?.focus();
+		},
+		remove() {
+			cancelAnimationFrame(frame);
+			document.removeEventListener("keydown", OnMenuKeydown);
+			preference.removeEventListener("change", SyncMotion);
+			resize.disconnect();
+			video?.pause();
+			host.remove();
+		},
 	};
 }
 
