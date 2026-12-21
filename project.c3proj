@@ -429,6 +429,142 @@
 					"file-info": {
 						"purpose": "none"
 					}
+				},
+				{
+					"name": "frame.png",
+					"type": "image/png",
+					"sid": 832941670310530,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "ui_alert_banner.png",
+					"type": "image/png",
+					"sid": 832941670310531,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "ui_victory_screen.png",
+					"type": "image/png",
+					"sid": 832941670310532,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "ui_defeat_screen.png",
+					"type": "image/png",
+					"sid": 832941670310533,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "monster-frame.png",
+					"type": "image/png",
+					"sid": 832941670310534,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "monster-fill.png",
+					"type": "image/png",
+					"sid": 832941670310535,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "monster-track.png",
+					"type": "image/png",
+					"sid": 832941670310536,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "hunter-track.png",
+					"type": "image/png",
+					"sid": 832941670310537,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "hunter-fill.png",
+					"type": "image/png",
+					"sid": 832941670310538,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "hud-orbitron.ttf",
+					"type": "font/ttf",
+					"sid": 832941670310539,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "hud_life_half.png",
+					"type": "image/png",
+					"sid": 832941670310541,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "btn_exit.png",
+					"type": "image/png",
+					"sid": 832941670310542,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "btn_exit_hover.png",
+					"type": "image/png",
+					"sid": 832941670310543,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "btn_options.png",
+					"type": "image/png",
+					"sid": 832941670310544,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "btn_options_hover.png",
+					"type": "image/png",
+					"sid": 832941670310545,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "btn_start.png",
+					"type": "image/png",
+					"sid": 832941670310546,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "btn_start_hover.png",
+					"type": "image/png",
+					"sid": 832941670310547,
+					"file-info": {
+						"purpose": "none"
+					}
 				}
 			],
 			"subfolders": []
