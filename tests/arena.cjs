@@ -74,6 +74,31 @@ check("Стена останавливает, задний ход свободе
 	assert.ok(h.hunterSpeed <= 180 && h.y > 0 && h.x <= 16);
 });
 
+check("Охотник игрока поворачивает на месте, разгоняется до 360 и тормозит за 0,3 с", () => {
+	for (const side of [-1, 1]) {
+		const player = vehicle(0);
+		DrivePlayerHunter(rt, player, 0, side, false);
+		assert.equal(Math.sign(player.angle), side);
+		assert.equal(Math.hypot(player.x, player.y), 0);
+	}
+	DrivePlayerHunter(rt, h, 1, 0, false);
+	assert.equal(h.hunterSpeed, 850 * rt.dt);
+	for (let i = 0; i < 30; i++) DrivePlayerHunter(rt, h, 1, 0, false);
+	assert.equal(h.hunterSpeed, 360);
+	for (let i = 0; i < 18; i++) DrivePlayerHunter(rt, h, 0, 0, true);
+	assert.equal(h.hunterSpeed, 0);
+});
+
+check("У ботов остались прежние разгон, скорость и повороты", () => {
+	DriveHunter(rt, h, HunterFleeSpeed);
+	assert.equal(h.hunterSpeed, 580 * rt.dt);
+	for (let i = 0; i < 60; i++) DriveHunter(rt, h, HunterFleeSpeed);
+	assert.equal(h.hunterSpeed, 340);
+	assert.equal(HunterApproachSpeed, 315);
+	assert.equal(HunterFleeTurnRate, 185);
+	assert.equal(HunterApproachTurnRate, 150);
+});
+
 check("Скорость обеих ролей и повторный разгон ИИ", () => {
 	assert.ok(speed < HunterSpeed && speed * BoostFactor > HunterSpeed);
 	PlayerIsMonster = false;

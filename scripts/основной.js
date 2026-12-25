@@ -26,15 +26,20 @@ let BoostLocked = false;  // true — запас кончился, ждём по
 
 let PlayerIsMonster = true;
 
-const HunterSpeed = 340; // Монстр на макете — 300, с форсажем — 435
 const HunterReverseSpeed = 125;
-const HunterAcceleration = 580;
-const HunterTurnRate = 195;
+
+// Управление Охотником с клавиатуры
+const HunterSpeed = 360;
+const HunterAcceleration = 850;
+const HunterTurnRate = 260;
 const HunterCoastDeceleration = 145;
-const HunterBrakeDeceleration = 880;
-const HunterSteeringResponse = 9;
-const HunterLateralGrip = 8;
-const HunterFleeSpeed = HunterSpeed;
+const HunterBrakeDeceleration = 1200;
+const HunterSteeringResponse = 16;
+const HunterLateralGrip = 13;
+
+// Охотники под управлением ИИ
+const HunterBotAcceleration = 580;
+const HunterFleeSpeed = 340;
 const HunterApproachSpeed = 315;
 const HunterFleeTurnRate = 185;
 const HunterApproachTurnRate = 150;
@@ -795,12 +800,13 @@ function DrivePlayerHunter(runtime, hunter, throttle, steering, braking)
 	const speed = ApproachSpeed(current, changingDirection ? 0 : target, rate * dt);
 
 	hunter.steering = (hunter.steering ?? 0) + (steering - (hunter.steering ?? 0)) * (1 - Math.exp(-HunterSteeringResponse * dt));
-	const turnSpeed = HunterTurnRate * Math.min(0.35 + Math.abs(speed) / 130, 1) * (1 - 0.24 * Math.abs(speed) / HunterSpeed);
-	TurnHunter(hunter, hunter.angle + hunter.steering * turnSpeed * Math.sign(speed) * Math.PI / 180 * dt);
+	const turnSpeed = HunterTurnRate * Math.min(0.35 + Math.abs(speed) / 130, 1) * (1 - 0.10 * Math.abs(speed) / HunterSpeed);
+	const direction = speed < 0 ? -1 : 1; // на месте тоже можно поворачивать
+	TurnHunter(hunter, hunter.angle + hunter.steering * turnSpeed * direction * Math.PI / 180 * dt);
 
 	const forwardX = Math.cos(hunter.angle);
 	const forwardY = Math.sin(hunter.angle);
-	const lateral = ((hunter.hunterMotionY ?? 0) * forwardX - (hunter.hunterMotionX ?? 0) * forwardY) *
+	const lateral = speed === 0 ? 0 : ((hunter.hunterMotionY ?? 0) * forwardX - (hunter.hunterMotionX ?? 0) * forwardY) *
 		Math.exp(-HunterLateralGrip * dt);
 	MoveHunterWithVelocity(runtime, hunter, speed, forwardX * speed - forwardY * lateral, forwardY * speed + forwardX * lateral);
 }
@@ -862,7 +868,7 @@ function WallTangent(vehicle, dx, dy)
 
 function DriveHunter(runtime, hunter, targetSpeed)
 {
-	const speed = ApproachSpeed(hunter.hunterSpeed ?? 0, targetSpeed, HunterAcceleration * runtime.dt);
+	const speed = ApproachSpeed(hunter.hunterSpeed ?? 0, targetSpeed, HunterBotAcceleration * runtime.dt);
 	MoveHunterWithVelocity(runtime, hunter, speed, Math.cos(hunter.angle) * speed, Math.sin(hunter.angle) * speed);
 }
 
