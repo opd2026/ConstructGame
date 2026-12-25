@@ -565,6 +565,22 @@
 					"file-info": {
 						"purpose": "none"
 					}
+				},
+				{
+					"name": "menu-background.mp4",
+					"type": "video/mp4",
+					"sid": 832941670310549,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "menu-background.webm",
+					"type": "video/webm",
+					"sid": 832941670310548,
+					"file-info": {
+						"purpose": "none"
+					}
 				}
 			],
 			"subfolders": []

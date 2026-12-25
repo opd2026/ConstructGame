@@ -498,6 +498,10 @@ export function MountRoundDialog({ state, result = null, onResume, onMenu }) {
 	};
 }
 
+// Склейки menu-background в секундах. На границе цикла погоня продолжается без склейки.
+const MenuCuts = [3.5, 8.1, 11.617, 15.3, 19.367, 23.383, 27.017, 31.417, 36.233, 39.417, 43.8];
+const InterferenceDuration = 0.155;
+
 export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxLives, musicVolume, effectsVolume,
 	arenas, selectedArenaIds, onArenas, onCount, onLives, onMusicVolume, onEffectsVolume, onPlay, onInteract, onStandby, footage }) {
 	const host = document.createElement("div");
@@ -571,7 +575,6 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 	let activePanel = "home";
 	let offset = 0;
 	let previousTime = null;
-	let interferenceAt = 0;
 	let frame = 0;
 	let queue = [];
 	let lastHeadline;
@@ -636,7 +639,6 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 	}
 
 	function Animate(time) {
-		if (!interferenceAt) interferenceAt = time + 3500 + Math.random() * 4000;
 		if (previousTime !== null) offset += Math.min(time - previousTime, 50) * .066;
 		previousTime = time;
 		while (track.firstElementChild && offset >= track.firstElementChild.offsetWidth) {
@@ -645,8 +647,10 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 		}
 		FillTicker();
 		track.style.transform = `translateX(${-offset}px)`;
-		screen.classList.toggle("interference", time >= interferenceAt && time < interferenceAt + 155);
-		if (time >= interferenceAt + 155) interferenceAt = time + 3500 + Math.random() * 6000;
+		const position = video?.currentTime;
+		const atCut = video && !video.paused && !video.seeking && video.readyState >= 3
+			&& MenuCuts.some(cut => Math.abs(position - cut) < InterferenceDuration / 2);
+		screen.classList.toggle("interference", Boolean(atCut));
 		frame = requestAnimationFrame(Animate);
 	}
 
@@ -655,7 +659,6 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 		cancelAnimationFrame(frame);
 		frame = 0;
 		previousTime = null;
-		interferenceAt = 0;
 		screen.classList.remove("interference");
 		if (running) {
 			frame = requestAnimationFrame(Animate);
@@ -749,9 +752,11 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 	document.addEventListener("keydown", OnMenuKeydown);
 	preference.addEventListener("change", SyncMotion);
 	ShowPanel("home", "start");
-	footage?.then(url => {
+	Promise.allSettled(footage).then(results => {
 		if (!host.isConnected) return;
-		video = CreateFootage(find(".backdrop"), url);
+		const sources = results.filter(result => result.status === "fulfilled").map(result => result.value);
+		if (!sources.length) return;
+		video = CreateFootage(find(".backdrop"), sources);
 		SyncMotion();
 	}).catch(error => console.warn("Menu footage unavailable", error));
 
@@ -845,12 +850,13 @@ function DrawNoise(canvas) {
 	context.putImageData(pixels, 0, 0);
 }
 
-function CreateFootage(container, url) {
+function CreateFootage(container, sources) {
 	const video = document.createElement("video");
 	video.muted = true;
 	video.playsInline = true;
 	video.loop = true;
-	video.src = url;
+	for (const source of sources)
+		video.append(Object.assign(document.createElement("source"), source));
 	container.append(video);
 	return video;
 }

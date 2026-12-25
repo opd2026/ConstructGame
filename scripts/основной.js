@@ -275,8 +275,7 @@ function RevealChannelTransition(runtime, waitForDraw = false)
 }
 
 const MenuTheme = "main_menu_theme.opus";
-// Имя импортированного файла проекта с зацикленной нарезкой арены.
-const MenuFootage = "";
+const MenuFootage = ["webm", "mp4"];
 let MainMenu;
 
 function StartMenu(runtime)
@@ -314,7 +313,10 @@ function StartMenu(runtime)
 			PlayerIsMonster = role === "monster";
 			SwitchChannel(runtime, GAME_LAYOUT);
 		},
-		footage: MenuFootage ? runtime.assets.getProjectFileUrl(MenuFootage) : null,
+		footage: MenuFootage.map(async format => ({
+			type: "video/" + format,
+			src: await runtime.assets.getProjectFileUrl("menu-background." + format),
+		})),
 	});
 	RevealChannelTransition(runtime);
 }
