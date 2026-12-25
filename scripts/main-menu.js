@@ -174,6 +174,31 @@ footer { display:grid; gap:clamp(.45rem,5.5vh,3rem); padding:0 2.35rem .6rem; }
 	footer { padding-inline:1rem; }
 	.wave { margin-inline:-1rem; }
 }
+@media(max-height:900px) {
+	main { gap:1rem; padding-block:1.2rem; }
+	h1 { width:min(55vw,48vh); margin:.35rem auto; }
+	footer,.antenna,.tracking,.kicker,.tagline { display:none; }
+}
+@media(max-height:800px) {
+	main { gap:.7rem; padding-block:.8rem; }
+	.panel,[data-panel="roles"],[data-panel="maps"] { gap:.5rem; }
+	.face,.map-link,.map-all,.map-option { min-height:2.6rem; padding-block:.35rem; }
+	.range-field { padding:.35rem .75rem; gap:0 .5rem; }
+	.range-input { block-size:2rem; }
+	.map-list { max-height:16rem; }
+}
+@media(max-height:540px) {
+	header,.frame,.hint,main:not(:has([data-panel="home"]:not([hidden]))) .brand { display:none; }
+	.screen { grid-template-rows:1fr; }
+	main { padding-block:.5rem; }
+	.face,.map-link,.map-all,.map-option { min-height:2.25rem; font-size:1rem; padding-block:.2rem; }
+	.range-input { block-size:1.55rem; }
+	.map-list { max-height:42vh; }
+}
+@media(max-height:540px) and (min-width:540px) {
+	[data-panel="maps"] { width:min(100%,32rem); }
+	.map-list { grid-template-columns:1fr 1fr; }
+}
 `;
 
 const RoundDialogStyles = `
@@ -280,7 +305,7 @@ const ArenaHudStyles = `
 }
 `;
 
-export function MountArenaHud(onPause) {
+export function MountArenaHud(onPause, blockShot) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
 	root.innerHTML = `
@@ -339,7 +364,12 @@ export function MountArenaHud(onPause) {
 	const message = find(".hud-event span");
 	const personal = find(".hud-personal");
 	const boost = find(".hud-boost");
-	find(".hud-pause").addEventListener("click", onPause);
+	const pause = find(".hud-pause");
+	pause.addEventListener("pointerdown", blockShot);
+	pause.addEventListener("click", () => {
+		pause.blur();
+		onPause();
+	});
 	document.body.append(host);
 
 	function SetText(element, value) {
@@ -516,7 +546,7 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 			<main>
 				<span class="antenna" aria-hidden="true">[ АНТЕННА 00 ]</span>
 				<span class="tracking" aria-hidden="true">ТРЕКИНГ</span>
-				<div>
+				<div class="brand">
 					<p class="kicker">ПИРАТСКАЯ ЧАСТОТА // АВТОБОИ</p>
 					<h1 aria-label="CHANNEL ZERO"><canvas aria-hidden="true"></canvas><canvas class="logo-echo" aria-hidden="true"></canvas></h1>
 					<p class="tagline">БЕЗ ПРАВИЛ. БЕЗ ПОВТОРОВ. ВЫЖИВИ.</p>
@@ -726,6 +756,10 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 		}
 	});
 	function OnMenuKeydown(event) {
+		if (event.repeat && event.key === "Enter") {
+			event.preventDefault();
+			return;
+		}
 		if (event.key === "Escape" && activePanel !== "home") {
 			event.preventDefault();
 			if (activePanel === "maps") ShowPanel("roles", "maps");

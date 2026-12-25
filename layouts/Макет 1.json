@@ -998,7 +998,7 @@
 					"behaviors": {
 						"Машина": {
 							"properties": {
-								"max-speed": 440,
+								"max-speed": 300,
 								"acceleration": 265,
 								"deceleration": 310,
 								"steer-speed": 105,
