@@ -1,10 +1,10 @@
 import { LoadInterfaceAssets, MountArenaHud, MountChannelTransition, MountMainMenu, MountRoundDialog } from "./main-menu.js";
 
 // ===== Переменные игры =====
-const HPMax = 4;     // жизни монстра
+let HPMax = 4;       // запас здоровья на раунд, зависит от состава Охотников
 const LaserHitInterval = 0.45;
 let LaserHitCooldown = 0;
-let HP = HPMax;      // сколько жизней осталось
+let HP = HPMax;
 let RoundResult = null;
 let RoundScene = null;
 const RoundOverviewTime = 1.8;
@@ -26,18 +26,23 @@ let BoostLocked = false;  // true — запас кончился, ждём по
 
 let PlayerIsMonster = true;
 
-const HunterSpeed = 260;
 const HunterReverseSpeed = 125;
-const HunterAcceleration = 580;
-const HunterTurnRate = 155;
+
+// Управление Охотником с клавиатуры
+const HunterSpeed = 360;
+const HunterAcceleration = 850;
+const HunterTurnRate = 260;
 const HunterCoastDeceleration = 145;
-const HunterBrakeDeceleration = 880;
-const HunterSteeringResponse = 9;
-const HunterLateralGrip = 8;
-const HunterFleeSpeed = 195;
-const HunterApproachSpeed = 235;
-const HunterFleeTurnRate = 145;
-const HunterApproachTurnRate = 110;
+const HunterBrakeDeceleration = 1200;
+const HunterSteeringResponse = 16;
+const HunterLateralGrip = 13;
+
+// Охотники под управлением ИИ
+const HunterBotAcceleration = 580;
+const HunterFleeSpeed = 340;
+const HunterApproachSpeed = 315;
+const HunterFleeTurnRate = 185;
+const HunterApproachTurnRate = 150;
 
 const WheelMaxTurn = 30;  // на сколько градусов поворачиваются колёса
 let WheelTurn = 0;        // текущий поворот колёс
@@ -45,8 +50,7 @@ let WheelTurn = 0;        // текущий поворот колёс
 // ===== Таран =====
 const EnemyMaxHp = 100;   // здоровье охотника
 const RamMinSpeed = 140;
-const RamMinClosingSpeed = 85;
-const RamDamage = 0.30;
+const RamDamage = 0.625; // при скорости 300 таран снимает ровно 100 HP
 const RamPush = 0.65;
 const LightImpactSpeedRetained = 0.82;
 const WallGlanceRetention = 0.95;
@@ -331,7 +335,6 @@ function StartGame(runtime)
 		for (const cue of ["success.mp3", "failure.mp3"]) LoadClip(cue).catch(() => {});
 	PlayClip("background_noise.mp3", 0.03, true);   // непрерывный фон арены
 	runtime.timeScale = 1;   // новый раунд всегда без паузы
-	HP = HPMax;
 	LaserHitCooldown = 0;
 	RoundResult = null;
 	RoundScene = null;
@@ -351,6 +354,7 @@ function StartGame(runtime)
 	HunterFormationAt = 0;
 	GunLocal = LearnGunPlacement(runtime);
 	StartHunterPool(runtime);   // набираем стаю охотников (4–8) и выдаём им жизни
+	ResetMonsterHealth();
 
 	for (const enemy of runtime.objects.enemy.instances())
 	{
@@ -380,10 +384,19 @@ function StartGame(runtime)
 	ResetCamera(runtime, Player);
 
 	SetupPopup(runtime);
-	runtime.mouse?.setCursorStyle(PlayerIsMonster ? "default" : "crosshair");
+	UpdateCursor(runtime);
 	UpdateHealthBars(runtime);
 	UpdateArenaHud(runtime);
 	RevealChannelTransition(runtime, true);
+}
+
+// На каждого Охотника даём Монстру 1 HP, за каждую запасную жизнь — ещё 0.375 HP.
+// Считаем один раз при старте. Выбывание и возрождение не меняют максимум.
+function ResetMonsterHealth()
+{
+	const extraLives = PoolKeep.length * (HunterLives - 1);
+	HPMax = PoolKeep.length + extraLives * 0.375;
+	HP = HPMax;
 }
 
 function BuildArenaCover(runtime)
@@ -442,6 +455,13 @@ function PositionArenaVehicles(runtime)
 let ArenaHud;
 let CloseRoundDialog;
 let RemovePauseControls;
+let BlockShot = false;
+
+function UpdateCursor(runtime)
+{
+	const aiming = !PlayerIsMonster && Player && !Player.dead && !Player.downed && !CloseRoundDialog && !RoundResult;
+	runtime.mouse?.setCursorStyle(aiming ? "crosshair" : "default");
+}
 
 function ClearRoundMenu()
 {
@@ -456,8 +476,11 @@ function SetupPopup(runtime)
 	ClearRoundMenu();
 
 	ArenaHud?.remove();
-	const openPause = () => ShowPopup(runtime, "pause");
-	ArenaHud = MountArenaHud(openPause);
+	BlockShot = false;
+	const openPause = () => {
+		if (!RoundResult && !ChannelTransition) ShowPopup(runtime, "pause");
+	};
+	ArenaHud = MountArenaHud(openPause, () => { BlockShot = true; });
 	function OnPauseShortcut(event)
 	{
 		if (event.key !== "Escape" || event.repeat || CloseRoundDialog || RoundResult) return;
@@ -475,6 +498,8 @@ function ShowPopup(runtime, state, result = null)
 	if (CloseRoundDialog) return;
 
 	const pause = state === "pause";
+	BlockShot = true;
+	runtime.mouse?.setCursorStyle("default");
 	if (pause || RoundScene.reducedMotion) runtime.timeScale = 0;
 	CloseRoundDialog = MountRoundDialog({
 		state,
@@ -482,6 +507,7 @@ function ShowPopup(runtime, state, result = null)
 		onResume: () => {
 			CloseRoundDialog?.();
 			CloseRoundDialog = undefined;
+			UpdateCursor(runtime);
 			runtime.timeScale = 1;
 			if (AudioCtx) EnableSound();
 		},
@@ -671,7 +697,7 @@ function DamageHunter(runtime, hunter, damage)
 {
 	if (hunter.downed || hunter.dead || hunter.respawnProtection > 0 || hunter.shieldLeft > 0) return;
 	hunter.hp = Math.max(0, hunter.hp - damage);
-	if (hunter.hp <= 0) KillHunter(runtime, hunter);
+	if (hunter.hp < 1e-6) KillHunter(runtime, hunter); // погрешность скорости при таране под углом
 }
 
 function UpdateArenaHud(runtime)
@@ -712,7 +738,16 @@ function UpdateArenaHud(runtime)
 }
 
 // ===== Управление: WASD или стрелки =====
-function Controls(runtime, car)	
+function BoostMultiplier(runtime, requested)
+{
+	const boost = requested && !BoostLocked;
+	BoostLeft = Math.max(0, Math.min(BoostMax, BoostLeft + (boost ? -runtime.dt : runtime.dt)));
+	if (BoostLeft === 0) BoostLocked = true;
+	if (BoostLeft === BoostMax) BoostLocked = false;
+	return boost ? BoostFactor : 1;
+}
+
+function Controls(runtime, car)
 {
 	if (car.downed) return;   // взорванной машиной не управляем
 
@@ -731,11 +766,7 @@ function Controls(runtime, car)
 	if (drive)
 	{
 		car.normalMaxSpeed ??= drive.maxSpeed;
-		const boost = shift && up && !down && !brake && !BoostLocked;
-		BoostLeft = Math.max(0, Math.min(BoostMax, BoostLeft + (boost ? -runtime.dt : runtime.dt)));
-		if (BoostLeft === 0) BoostLocked = true;
-		if (BoostLeft === BoostMax) BoostLocked = false;
-		drive.maxSpeed = car.normalMaxSpeed * (boost ? BoostFactor : 1);
+		drive.maxSpeed = car.normalMaxSpeed * BoostMultiplier(runtime, shift && up && !down && !brake);
 
 		if (car.wallSlide)
 		{
@@ -771,12 +802,13 @@ function DrivePlayerHunter(runtime, hunter, throttle, steering, braking)
 	const speed = ApproachSpeed(current, changingDirection ? 0 : target, rate * dt);
 
 	hunter.steering = (hunter.steering ?? 0) + (steering - (hunter.steering ?? 0)) * (1 - Math.exp(-HunterSteeringResponse * dt));
-	const turnSpeed = HunterTurnRate * Math.min(Math.abs(speed) / 130, 1) * (1 - 0.24 * Math.abs(speed) / HunterSpeed);
-	TurnHunter(hunter, hunter.angle + hunter.steering * turnSpeed * Math.sign(speed) * Math.PI / 180 * dt);
+	const turnSpeed = HunterTurnRate * Math.min(0.35 + Math.abs(speed) / 130, 1) * (1 - 0.10 * Math.abs(speed) / HunterSpeed);
+	const direction = speed < 0 ? -1 : 1; // на месте тоже можно поворачивать
+	TurnHunter(hunter, hunter.angle + hunter.steering * turnSpeed * direction * Math.PI / 180 * dt);
 
 	const forwardX = Math.cos(hunter.angle);
 	const forwardY = Math.sin(hunter.angle);
-	const lateral = ((hunter.hunterMotionY ?? 0) * forwardX - (hunter.hunterMotionX ?? 0) * forwardY) *
+	const lateral = speed === 0 ? 0 : ((hunter.hunterMotionY ?? 0) * forwardX - (hunter.hunterMotionX ?? 0) * forwardY) *
 		Math.exp(-HunterLateralGrip * dt);
 	MoveHunterWithVelocity(runtime, hunter, speed, forwardX * speed - forwardY * lateral, forwardY * speed + forwardX * lateral);
 }
@@ -838,7 +870,7 @@ function WallTangent(vehicle, dx, dy)
 
 function DriveHunter(runtime, hunter, targetSpeed)
 {
-	const speed = ApproachSpeed(hunter.hunterSpeed ?? 0, targetSpeed, HunterAcceleration * runtime.dt);
+	const speed = ApproachSpeed(hunter.hunterSpeed ?? 0, targetSpeed, HunterBotAcceleration * runtime.dt);
 	MoveHunterWithVelocity(runtime, hunter, speed, Math.cos(hunter.angle) * speed, Math.sin(hunter.angle) * speed);
 }
 
@@ -846,6 +878,8 @@ function MoveHunterWithVelocity(runtime, hunter, speed, vx, vy)
 {
 	const dx = vx * runtime.dt;
 	const dy = vy * runtime.dt;
+	const startX = hunter.x;
+	const startY = hunter.y;
 	const wall = MoveVehicleInSteps(hunter, dx, dy);
 	if (!wall)
 	{
@@ -867,16 +901,21 @@ function MoveHunterWithVelocity(runtime, hunter, speed, vx, vy)
 		hunter.slidingWall = null;
 		return;
 	}
-	if (slide && !MoveVehicleInSteps(hunter, slide.x, slide.y))
+	// До касания часть пути уже пройдена. Вдоль стены едем только остаток.
+	const alongX = slide?.x ? slide.x - (hunter.x - startX) : 0;
+	const alongY = slide?.y ? slide.y - (hunter.y - startY) : 0;
+	if (slide && !MoveVehicleInSteps(hunter, alongX, alongY))
 	{
-		hunter.hunterSpeed = hunter.slidingWall === wall ? speed : speed * WallGlanceRetention;
-		hunter.hunterMotionX = slide.x / runtime.dt;
-		hunter.hunterMotionY = slide.y / runtime.dt;
+		const factor = hunter.slidingWall === wall ? 1 : WallGlanceRetention;
+		hunter.hunterMotionX = slide.x * factor / runtime.dt;
+		hunter.hunterMotionY = slide.y * factor / runtime.dt;
+		const alongSpeed = Math.hypot(hunter.hunterMotionX, hunter.hunterMotionY);
+		hunter.hunterSpeed = Math.sign(speed) * Math.min(Math.abs(speed), alongSpeed);
 		hunter.slidingWall = wall;
 		return;
 	}
 
-	hunter.hunterSpeed = obstacle ? speed * LightImpactSpeedRetained : 0;
+	hunter.hunterSpeed = 0;
 	hunter.hunterMotionX = hunter.hunterMotionY = 0;
 	hunter.slidingWall = null;
 	RecordWallBlock(runtime, hunter, speed);
@@ -1007,7 +1046,8 @@ function MoveMonster(runtime, monster)
 			if (hunter.downed || hunter.dead) continue;
 			const turnCost = 190 * AngleDiff(monster.angle, AngleFromTo(monster, hunter));
 			const continuity = hunter === state.target ? 150 : 0;
-			const score = Distance(monster, hunter) + turnCost - continuity - (1 - hunter.hp / EnemyMaxHp) * 180 +
+			const retryCost = hunter === state.lastImpact && now < state.retryAt ? 500 : 0;
+			const score = Distance(monster, hunter) + turnCost + retryCost - continuity - (1 - hunter.hp / EnemyMaxHp) * 180 +
 				(HasLineOfSight(runtime, monster.x, monster.y, hunter.x, hunter.y) ? 0 : 420);
 			if (score >= best) continue;
 			target = hunter;
@@ -1017,10 +1057,21 @@ function MoveMonster(runtime, monster)
 		state.target = target;
 		state.targetUntil = now + 2.5;
 	}
-	if (!state.target) return;
+	if (!state.target)
+	{
+		BoostMultiplier(runtime, false);
+		drive.stop();
+		monster.wallSlide = null;
+		return;
+	}
 
 	const next = Navigate(runtime, monster, state.target, 40);
-	DriveMonsterToward(runtime, monster, next, next === state.target, state.topSpeed ?? drive.maxSpeed);
+	monster.normalMaxSpeed ??= drive.maxSpeed;
+	const direct = next === state.target && HasLineOfSight(runtime, monster.x, monster.y, next.x, next.y);
+	const charge = direct && now >= (state.reverseUntil ?? 0) && !monster.wallSlide &&
+		AngleDiff(monster.angle, AngleFromTo(monster, next)) < 0.35;
+	const speed = monster.normalMaxSpeed * BoostMultiplier(runtime, charge);
+	DriveMonsterToward(runtime, monster, next, direct, speed);
 }
 
 function DriveMonsterToward(runtime, monster, next, finalPoint, topSpeed)
@@ -1048,7 +1099,6 @@ function DriveMonsterToward(runtime, monster, next, finalPoint, topSpeed)
 
 	const recovery = escape || (now < (state.reverseUntil ?? 0) ? state.recoverDirection : 0);
 	const reversing = recovery < 0;
-	state.topSpeed = topSpeed;
 	// На узлах маршрута снижаем скорость, чтобы машина не срезала угол по инерции.
 	const routeSpeed = finalPoint ? topSpeed : Math.max(85, Distance(monster, next) * 2.6);
 	drive.maxSpeed = Math.min(topSpeed, recovery ? 130 : aligned ? routeSpeed : 110);
@@ -1212,8 +1262,7 @@ function UpdateWheels(runtime, car, left, right)
 }
 
 // ===== Колёса охотников =====
-// На макете ставишь колёса «КолесоВрага» на ОДНОГО охотника (как на машине).
-// В начале раунда код запоминает, где они стоят, и даёт такие же колёса каждому охотнику.
+// На макете у каждой машины своя пара. Новым машинам даём колёса по образцу первой.
 
 function CreateEnemyWheels(runtime)
 {
@@ -1221,7 +1270,7 @@ function CreateEnemyWheels(runtime)
 	if (!Wheel) return;
 
 	// запоминаем положение образцов относительно ближайшего охотника и убираем их
-	const places = [];
+	const places = new Map();
 	for (const sample of Wheel.getAllInstances())
 	{
 		let owner = null, best = Infinity;
@@ -1235,12 +1284,13 @@ function CreateEnemyWheels(runtime)
 			// сдвиг колеса переводим в систему координат машины: x — вперёд, y — вбок
 			const dx = sample.x - owner.x, dy = sample.y - owner.y;
 			const c = Math.cos(owner.angle), s = Math.sin(owner.angle);
-			places.push({ x: dx * c + dy * s, y: -dx * s + dy * c, w: sample.width, h: sample.height });
+			if (!places.has(owner)) places.set(owner, []);
+			places.get(owner).push({ x: dx * c + dy * s, y: -dx * s + dy * c, w: sample.width, h: sample.height });
 		}
 		sample.destroy();
 	}
 
-	// каждому охотнику — такие же колёса, прикреплённые к нему
+	const template = places.values().next().value ?? [];
 	for (const enemy of runtime.objects.enemy.instances())
 	{
 		enemy.wheels = [];
@@ -1248,7 +1298,7 @@ function CreateEnemyWheels(runtime)
 		enemy.prevAngle = enemy.angle;
 
 		const c = Math.cos(enemy.angle), s = Math.sin(enemy.angle);
-		for (const p of places)
+		for (const p of places.get(enemy) ?? template)
 		{
 			const wheel = Wheel.createInstance(enemy.layer.name,
 				enemy.x + p.x * c - p.y * s,
@@ -1287,6 +1337,51 @@ function UpdateEnemyWheels(runtime)
 }
 
 // ===== Столкновения =====
+// Сдвигаем Охотника до края кузова. Если он прижат к стене, отступает Монстр.
+function SeparateVehicles(car, hunter, x, y)
+{
+	const limit = Math.ceil(Math.hypot(car.width, car.height) + Math.hypot(hunter.width, hunter.height));
+	for (let i = 0; i < limit && car.testOverlap(hunter); i++)
+	{
+		if (!MoveVehicleInSteps(hunter, x, y)) continue;
+		if (!MoveVehicleInSteps(car, -x, -y)) continue;
+
+		// В углу диагональ бывает занята, а одна из осей свободна.
+		const sx = Math.sign(x);
+		const sy = Math.sign(y);
+		if (sx && (!MoveVehicleInSteps(hunter, sx, 0) || !MoveVehicleInSteps(car, -sx, 0))) continue;
+		if (sy && (!MoveVehicleInSteps(hunter, 0, sy) || !MoveVehicleInSteps(car, 0, -sy))) continue;
+		break;
+	}
+}
+
+// Небольшой зазор после разведения машин не считается новым тараном.
+function StillInContact(car, hunter)
+{
+	const angle = AngleFromTo(car, hunter);
+	const x = hunter.x, y = hunter.y;
+	hunter.x -= Math.cos(angle) * 8;
+	hunter.y -= Math.sin(angle) * 8;
+	const close = car.testOverlap(hunter);
+	hunter.x = x;
+	hunter.y = y;
+	return close;
+}
+
+function PrepareNextRam(runtime, car, hunter)
+{
+	const state = NavigationState(car);
+	state.lastImpact = hunter;
+	state.retryAt = runtime.gameTime + 2;
+	state.targetUntil = 0;
+	state.planAt = 0;
+	state.recoverDirection = -1;
+	state.reverseUntil = runtime.gameTime + 1.15;
+	state.escapeStraightUntil = runtime.gameTime + 0.6;
+	car.behaviors.Машина.stop();
+	car.wallSlide = null;
+}
+
 function CheckHits(runtime, car)
 {
 	const drive = car.behaviors.Машина;
@@ -1300,23 +1395,30 @@ function CheckHits(runtime, car)
 	{
 		enemy.ramCooldown = Math.max(0, (enemy.ramCooldown ?? 0) - runtime.dt);
 
-		const touching = !enemy.downed && car.testOverlap(enemy);
-		const firstContact = touching && !enemy.ramContact;
-		enemy.ramContact = touching;
-		if (!firstContact) continue;
+		if (enemy.downed || enemy.dead) continue;
+		if (!car.testOverlap(enemy))
+		{
+			if (enemy.ramContact) enemy.ramContact = StillInContact(car, enemy);
+			continue;
+		}
 		const angle = AngleFromTo(car, enemy);
 		const forwardX = Math.cos(angle);
 		const forwardY = Math.sin(angle);
+		SeparateVehicles(car, enemy, forwardX, forwardY);
+		if (enemy.ramContact) continue;
+		enemy.ramContact = true;
 		const approach = vx * forwardX + vy * forwardY;
 		const normalSpeedRatio = speed > 0 ? Math.max(0, Math.min(1, approach / speed)) : 0;
 		retention = Math.min(retention, 1 - (1 - LightImpactSpeedRetained) * normalSpeedRatio ** 2);
-		if (enemy.ramCooldown > 0) continue;
 		const closingSpeed = approach - ((enemy.hunterMotionX ?? 0) * forwardX + (enemy.hunterMotionY ?? 0) * forwardY);
 		const pushSpeed = Math.min(MaxHunterPushSpeed, Math.max(0, closingSpeed) * RamPush);
-		enemy.pushX = Math.cos(angle) * pushSpeed;
-		enemy.pushY = Math.sin(angle) * pushSpeed;
-		if (Math.abs(car.wallSlide?.speed ?? drive.speed) >= RamMinSpeed && approach >= RamMinClosingSpeed && closingSpeed >= RamMinClosingSpeed)
-			DamageHunter(runtime, enemy, closingSpeed * RamDamage);
+		enemy.pushX = forwardX * pushSpeed;
+		enemy.pushY = forwardY * pushSpeed;
+		// ГДД, раздел 6. Скорость сближения влияет на толчок, скорость Монстра — на урон.
+		if (enemy.ramCooldown <= 0 && speed > RamMinSpeed)
+			DamageHunter(runtime, enemy, (speed - RamMinSpeed) * RamDamage);
+		if (!PlayerIsMonster && !enemy.downed && approach >= 0)
+			PrepareNextRam(runtime, car, enemy);
 	}
 	if (retention < 1)
 	{
@@ -2350,6 +2452,7 @@ function KillHunter(runtime, hunter)
 
 	// сразу замираем: нет езды, столкновений, стрельбы и повторного урона
 	hunter.downed = true;
+	if (hunter === Player) UpdateCursor(runtime);
 	hunter.respawnIn = out ? 0 : RespawnDelay;
 	hunter.pushX = 0;
 	hunter.pushY = 0;
@@ -2466,6 +2569,7 @@ function RespawnHunter(runtime, hunter)
 
 	hunter.hp = EnemyMaxHp;
 	hunter.downed = false;
+	if (hunter === Player) UpdateCursor(runtime);
 	hunter.pushX = 0;
 	hunter.pushY = 0;
 	hunter.ramContact = false;
@@ -2953,6 +3057,7 @@ const CFG =
 
 	// зрение
 	VisionRange: 640,           // px, дальше Монстра не видно
+	DarkVisionRange: 260,       // в темноте боты стреляют только вблизи
 
 	// боезапас
 	AmmoCapacity: 10,
@@ -3188,7 +3293,12 @@ function UpdatePlayerWeapon(runtime, hunter, state)
 	const [x, y] = mouse.getMousePosition(hunter.layer.name);
 	const mount = MountPoint(hunter);
 	state.aim = Math.atan2(y - mount.y, x - mount.x);
-	if (!mouse.isMouseButtonDown(0) || state.cooldown > 0 || state.ammo === 0) return;
+	if (!mouse.isMouseButtonDown(0))
+	{
+		BlockShot = false;
+		return;
+	}
+	if (BlockShot || state.cooldown > 0 || state.ammo === 0) return;
 	Fire(runtime, hunter, state, state.aim);
 	state.cooldown = CFG.ShotGapMin;
 }
@@ -3199,10 +3309,11 @@ function UpdateHunter(runtime, hunter, monsters, st)
 	// ближайший Монстр, которого охотник реально видит (дальность + нет стены на линии)
 	let target = null;
 	let dist = Infinity;
+	const range = CurrentEvent === EVENT_DARK ? CFG.DarkVisionRange : CFG.VisionRange;
 	for (const m of monsters)
 	{
 		const d = Math.hypot(m.x - hunter.x, m.y - hunter.y);
-		if (d < dist && d <= CFG.VisionRange &&
+		if (d < dist && d <= range &&
 		    HasLineOfSight(runtime, hunter.x, hunter.y, m.x, m.y))
 		{
 			target = m;
@@ -3286,7 +3397,6 @@ function UpdateLasers(runtime, dt)
 {
 	const walls = Instances(runtime, CFG.WallType);
 	const monsters = LiveMonsters(runtime);
-	const step = CFG.LaserSpeed * dt;
 
 	for (let i = lasers.length - 1; i >= 0; i--)
 	{
@@ -3294,6 +3404,7 @@ function UpdateLasers(runtime, dt)
 		if (l.inst.dead) { lasers.splice(i, 1); continue; }
 
 		const x1 = l.x, y1 = l.y;
+		const step = Math.min(CFG.LaserSpeed * dt, CFG.LaserRange - l.travelled);
 		const x2 = x1 + l.dx * step;
 		const y2 = y1 + l.dy * step;
 
@@ -3313,7 +3424,7 @@ function UpdateLasers(runtime, dt)
 			if (t !== null && t < tMonster) tMonster = t;
 		}
 
-		if (tMonster !== Infinity && tMonster <= tWall)   // Монстр оказался раньше стены — попадание
+		if (tMonster < tWall)   // при совпадении границ стена блокирует выстрел
 		{
 			if (!RoundResult && LaserHitCooldown === 0 && Invuln <= 0)
 			{
