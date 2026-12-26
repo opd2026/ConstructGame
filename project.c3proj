@@ -1,6 +1,6 @@
 {
 	"projectFormatVersion": 1,
-	"savedWithRelease": 51502,
+	"savedWithRelease": 50602,
 	"name": "Новый проект",
 	"runtime": "c3",
 	"useWorker": "no",
@@ -578,6 +578,14 @@
 					"name": "menu-background.webm",
 					"type": "video/webm",
 					"sid": 832941670310548,
+					"file-info": {
+						"purpose": "none"
+					}
+				},
+				{
+					"name": "studio-intro.webm",
+					"type": "video/webm",
+					"sid": 832941670310550,
 					"file-info": {
 						"purpose": "none"
 					}
