@@ -1,4 +1,4 @@
-import { LoadInterfaceAssets, MountArenaHud, MountChannelTransition, MountMainMenu, MountRoundDialog } from "./main-menu.js";
+import { LoadInterfaceAssets, MountArenaHud, MountChannelTransition, MountMainMenu, MountRoundDialog, MountStudioIntro } from "./main-menu.js";
 
 // ===== Переменные игры =====
 const HPMax = 4;     // жизни монстра
@@ -279,8 +279,25 @@ function RevealChannelTransition(runtime, waitForDraw = false)
 const MenuTheme = "main_menu_theme.opus";
 const MenuFootage = ["webm", "mp4"];
 let MainMenu;
+let ShowStudioIntro = true;
+let StudioIntro;
 
 function StartMenu(runtime)
+{
+	const playIntro = ShowStudioIntro && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+	ShowStudioIntro = false;
+	if (playIntro)
+	{
+		StudioIntro = MountStudioIntro(runtime.assets, () => {
+			StudioIntro = undefined;
+			OpenMenu(runtime);
+		});
+		return;
+	}
+	OpenMenu(runtime);
+}
+
+function OpenMenu(runtime)
 {
 	RoundScene = null;
 	runtime.mouse?.setCursorStyle("default");
@@ -326,6 +343,8 @@ function StartMenu(runtime)
 // ===== Начало игры =====
 function StartGame(runtime)
 {
+	StudioIntro?.remove();
+	StudioIntro = undefined;
 	MainMenu?.remove();
 	MainMenu = undefined;
 	StartAudioScene(runtime, PlayerIsMonster ? "monsters_theme.mp3" : "hunters_theme.mp3");

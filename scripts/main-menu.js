@@ -434,6 +434,63 @@ export function MountArenaHud(onPause) {
 	};
 }
 
+export function MountStudioIntro(assets, onComplete) {
+	const host = document.createElement("div");
+	const root = host.attachShadow({ mode: "open" });
+	root.innerHTML = `
+		<style>
+			:host { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; background:#080808; }
+			video { width:min(88vw, 76dvh, 72rem); height:auto; }
+		</style>
+		<video aria-label="Cashgrab Studios"></video>`;
+	const video = root.querySelector("video");
+	video.muted = true;
+	video.playsInline = true;
+	const preference = matchMedia("(prefers-reduced-motion: reduce)");
+	let timeout;
+
+	function remove() {
+		clearTimeout(timeout);
+		document.removeEventListener("keydown", onKeydown);
+		preference.removeEventListener("change", finish);
+		video.pause();
+		host.remove();
+	}
+
+	function finish() {
+		if (!host.isConnected) return;
+		remove();
+		onComplete();
+	}
+
+	function onKeydown(event) {
+		if (event.key === "Enter" || event.key === " " || event.key === "Escape") {
+			event.preventDefault();
+			finish();
+		}
+	}
+
+	function waitForPlayback() {
+		clearTimeout(timeout);
+		timeout = setTimeout(finish, 5000);
+	}
+
+	document.addEventListener("keydown", onKeydown);
+	preference.addEventListener("change", finish);
+	video.addEventListener("ended", finish);
+	video.addEventListener("error", finish);
+	video.addEventListener("waiting", waitForPlayback);
+	video.addEventListener("playing", () => clearTimeout(timeout));
+	document.body.append(host);
+	waitForPlayback();
+	assets.getProjectFileUrl("studio-intro.webm").then(url => {
+		if (!host.isConnected) return;
+		video.src = url;
+		return video.play();
+	}).catch(finish);
+	return { remove };
+}
+
 export function MountChannelTransition(switchLayout) {
 	const host = document.createElement("div");
 	const root = host.attachShadow({ mode: "open" });
