@@ -164,6 +164,39 @@ footer { display:grid; gap:clamp(.45rem,5.5vh,3rem); padding:0 2.35rem .6rem; }
 .interference .logo-echo { opacity:.95; transform:translateX(clamp(3px,.35vw,7px)); }
 .interference .tagline { transform:translateX(-2px); text-shadow:2px 0 var(--cyan); }
 .interference .face { transform:translateX(2px) rotate(-.25deg); }
+@media (max-height:54rem) {
+	main:has(.panel:not([data-panel="home"]):not([hidden])) { padding-block:1rem; }
+	main:has(.panel:not([data-panel="home"]):not([hidden])) > div:first-of-type { display:none; }
+	footer { gap:.6rem; }
+}
+@media (max-height:40rem) {
+	main { padding-block:1.25rem; gap:1rem; }
+	.antenna,.tracking,.telemetry,.frame,.wave { display:none; }
+	footer { gap:.4rem; }
+	h1 { width:min(61vw,46rem); }
+	.map-list { max-height:40vh; }
+}
+@media (max-height:31rem) {
+	main,main:has(.panel:not([data-panel="home"]):not([hidden])) { padding-block:.5rem; }
+	.kicker,.tagline { display:none; }
+	footer { padding-bottom:.35rem; }
+	.panel { gap:.45rem; }
+	.range-field { padding:.45rem .75rem .25rem; gap:0 .5rem; }
+	.range-input { block-size:2rem; }
+	.face { min-height:2.75rem; padding-block:.35rem; }
+	.map-option,.map-all,.map-link { min-height:2.4rem; padding:.4rem .65rem; }
+	.map-list { gap:.25rem; max-height:32vh; }
+}
+@media (max-height:31rem) and (min-width:36rem) {
+	[data-panel="roles"] { width:min(100%,36rem); grid-template-columns:1fr 1fr; gap:.45rem 1rem; }
+	[data-panel="roles"] .legend { grid-column:1/-1; }
+	[data-panel="roles"] .range-field { grid-column:2; grid-row:2; }
+	[data-panel="roles"] .range-field + .range-field { grid-row:3; }
+	[data-panel="roles"] .map-link { grid-column:2; grid-row:4; }
+	[data-panel="roles"] [data-action="back"] { grid-column:1; grid-row:4; }
+	[data-panel="maps"] { width:min(100%,36rem); }
+	.map-list { grid-template-columns:1fr 1fr; }
+}
 @media(max-width:35rem) {
 	main { padding-inline:1rem; }
 	.antenna,.tracking,.frame { display:none; }
@@ -339,7 +372,16 @@ export function MountArenaHud(onPause) {
 	const message = find(".hud-event span");
 	const personal = find(".hud-personal");
 	const boost = find(".hud-boost");
-	find(".hud-pause").addEventListener("click", onPause);
+	const pause = find(".hud-pause");
+	pause.addEventListener("pointerdown", event => {
+		// Не отдаём нажатие игровому полю и не оставляем фокус на кнопке после паузы.
+		event.preventDefault();
+		event.stopPropagation();
+	});
+	pause.addEventListener("click", () => {
+		pause.blur();
+		onPause();
+	});
 	document.body.append(host);
 
 	function SetText(element, value) {
@@ -359,6 +401,9 @@ export function MountArenaHud(onPause) {
 	const charge = Meter(".hud-boost");
 
 	return {
+		contains(target) {
+			return host.contains(target);
+		},
 		update({ timeLeft, hunterStates, lives, livesTotal, teamLives, respawnStatus, currentEvent, nextEvent,
 			eventTimeLeft, warning, boostCharge, recovering, ammo, ammoCapacity, playerHp }) {
 			const minutes = String(Math.floor(timeLeft / 60)).padStart(2, "0");
@@ -484,6 +529,7 @@ export function MountRoundDialog({ state, result = null, onResume, onMenu }) {
 		if (action === "menu") onMenu();
 	});
 	dialog.addEventListener("keydown", event => {
+		if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
 		if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
 		event.preventDefault();
 		const index = buttons.indexOf(root.activeElement);
@@ -729,6 +775,10 @@ export function MountMainMenu({ count, minCount, maxCount, lives, minLives, maxL
 		}
 	});
 	function OnMenuKeydown(event) {
+		if (event.repeat && event.key === "Enter") {
+			event.preventDefault();
+			return;
+		}
 		if (event.key === "Escape" && activePanel !== "home") {
 			event.preventDefault();
 			if (activePanel === "maps") ShowPanel("roles", "maps");

@@ -26,16 +26,16 @@ let BoostLocked = false;  // true — запас кончился, ждём по
 
 let PlayerIsMonster = true;
 
-const HunterSpeed = 260;
+const HunterSpeed = 400;
 const HunterReverseSpeed = 125;
 const HunterAcceleration = 580;
-const HunterTurnRate = 155;
+const HunterTurnRate = 170;
 const HunterCoastDeceleration = 145;
 const HunterBrakeDeceleration = 880;
 const HunterSteeringResponse = 9;
 const HunterLateralGrip = 8;
-const HunterFleeSpeed = 195;
-const HunterApproachSpeed = 235;
+const HunterFleeSpeed = 300;
+const HunterApproachSpeed = 285;
 const HunterFleeTurnRate = 145;
 const HunterApproachTurnRate = 110;
 
@@ -48,6 +48,8 @@ const RamMinSpeed = 140;
 const RamMinClosingSpeed = 85;
 const RamDamage = 0.30;
 const RamPush = 0.65;
+const RamRecoveryDistance = 120;
+const RamRecoveryTimeout = 1.5;
 const LightImpactSpeedRetained = 0.82;
 const WallGlanceRetention = 0.95;
 const WallGlanceMinTangent = 0.4;
@@ -355,6 +357,7 @@ function StartGame(runtime)
 	for (const enemy of runtime.objects.enemy.instances())
 	{
 		enemy.hp = EnemyMaxHp;
+		enemy.ramContact = false;
 		enemy.ramCooldown = 0;
 		enemy.pushX = 0;
 		enemy.pushY = 0;
@@ -442,6 +445,7 @@ function PositionArenaVehicles(runtime)
 let ArenaHud;
 let CloseRoundDialog;
 let RemovePauseControls;
+let FireHeld = false;
 
 function ClearRoundMenu()
 {
@@ -454,6 +458,7 @@ function ClearRoundMenu()
 function SetupPopup(runtime)
 {
 	ClearRoundMenu();
+	FireHeld = false;
 
 	ArenaHud?.remove();
 	const openPause = () => ShowPopup(runtime, "pause");
@@ -464,9 +469,23 @@ function SetupPopup(runtime)
 		event.preventDefault();
 		openPause();
 	}
+	// Construct принимает ввод и на холсте, и на прозрачном слое поверх него.
+	const onPointerDown = event => {
+		if (event.button === 0)
+			FireHeld = !CloseRoundDialog && !RoundResult && !ArenaHud.contains(event.target);
+	};
+	const releaseFire = () => { FireHeld = false; };
 	document.addEventListener("keydown", OnPauseShortcut, true);
+	window.addEventListener("pointerdown", onPointerDown, true);
+	window.addEventListener("pointerup", releaseFire, true);
+	window.addEventListener("pointercancel", releaseFire, true);
+	window.addEventListener("blur", releaseFire);
 	RemovePauseControls = () => {
 		document.removeEventListener("keydown", OnPauseShortcut, true);
+		window.removeEventListener("pointerdown", onPointerDown, true);
+		window.removeEventListener("pointerup", releaseFire, true);
+		window.removeEventListener("pointercancel", releaseFire, true);
+		window.removeEventListener("blur", releaseFire);
 	};
 }
 
@@ -475,6 +494,8 @@ function ShowPopup(runtime, state, result = null)
 	if (CloseRoundDialog) return;
 
 	const pause = state === "pause";
+	FireHeld = false;
+	runtime.mouse?.setCursorStyle("default");
 	if (pause || RoundScene.reducedMotion) runtime.timeScale = 0;
 	CloseRoundDialog = MountRoundDialog({
 		state,
@@ -483,6 +504,7 @@ function ShowPopup(runtime, state, result = null)
 			CloseRoundDialog?.();
 			CloseRoundDialog = undefined;
 			runtime.timeScale = 1;
+			runtime.mouse?.setCursorStyle(PlayerIsMonster ? "default" : "crosshair");
 			if (AudioCtx) EnableSound();
 		},
 		onMenu: () => SwitchChannel(runtime, MENU_LAYOUT),
@@ -846,6 +868,8 @@ function MoveHunterWithVelocity(runtime, hunter, speed, vx, vy)
 {
 	const dx = vx * runtime.dt;
 	const dy = vy * runtime.dt;
+	const startX = hunter.x;
+	const startY = hunter.y;
 	const wall = MoveVehicleInSteps(hunter, dx, dy);
 	if (!wall)
 	{
@@ -867,16 +891,19 @@ function MoveHunterWithVelocity(runtime, hunter, speed, vx, vy)
 		hunter.slidingWall = null;
 		return;
 	}
-	if (slide && !MoveVehicleInSteps(hunter, slide.x, slide.y))
+	// До удара часть пути уже пройдена. Вдоль стены доезжаем только остаток.
+	if (slide && !MoveVehicleInSteps(hunter, slide.x ? startX + dx - hunter.x : 0,
+		slide.y ? startY + dy - hunter.y : 0))
 	{
-		hunter.hunterSpeed = hunter.slidingWall === wall ? speed : speed * WallGlanceRetention;
-		hunter.hunterMotionX = slide.x / runtime.dt;
-		hunter.hunterMotionY = slide.y / runtime.dt;
+		const factor = hunter.slidingWall === wall ? 1 : WallGlanceRetention;
+		hunter.hunterMotionX = slide.x / runtime.dt * factor;
+		hunter.hunterMotionY = slide.y / runtime.dt * factor;
+		hunter.hunterSpeed = hunter.hunterMotionX * Math.cos(hunter.angle) + hunter.hunterMotionY * Math.sin(hunter.angle);
 		hunter.slidingWall = wall;
 		return;
 	}
 
-	hunter.hunterSpeed = obstacle ? speed * LightImpactSpeedRetained : 0;
+	hunter.hunterSpeed = 0;
 	hunter.hunterMotionX = hunter.hunterMotionY = 0;
 	hunter.slidingWall = null;
 	RecordWallBlock(runtime, hunter, speed);
@@ -998,6 +1025,24 @@ function MoveMonster(runtime, monster)
 
 	const state = NavigationState(monster);
 	const now = runtime.gameTime;
+	if (state.ramRecovery)
+	{
+		const recovery = state.ramRecovery;
+		if (Distance(monster, recovery) < RamRecoveryDistance && now < recovery.until)
+		{
+			// Сначала освобождаем переднюю часть машины, затем уходим в сторону.
+			const turning = now >= recovery.turnAt && now < recovery.turnAt + 0.3;
+			if (!monster.wallSlide) drive.simulateControl("down");
+			if (turning) drive.simulateControl(recovery.steer);
+			UpdateWheels(runtime, monster, turning && recovery.steer === "left", turning && recovery.steer === "right");
+			return;
+		}
+		drive.stop();
+		monster.wallSlide = null;
+		state.ramRecovery = null;
+		state.target = null;
+		state.planAt = 0;
+	}
 	if (!state.target || state.target.dead || state.target.downed || now >= state.targetUntil)
 	{
 		let target;
@@ -1051,7 +1096,8 @@ function DriveMonsterToward(runtime, monster, next, finalPoint, topSpeed)
 	state.topSpeed = topSpeed;
 	// На узлах маршрута снижаем скорость, чтобы машина не срезала угол по инерции.
 	const routeSpeed = finalPoint ? topSpeed : Math.max(85, Distance(monster, next) * 2.6);
-	drive.maxSpeed = Math.min(topSpeed, recovery ? 130 : aligned ? routeSpeed : 110);
+	const attacking = finalPoint && !RoundResult && Math.abs(turn) < 1.1;
+	drive.maxSpeed = Math.min(topSpeed, recovery ? 130 : aligned || attacking ? routeSpeed : 110);
 	const steer = recovery && now < (state.escapeStraightUntil ?? 0) ? 0 : reversing || drive.speed < -12 ? -turn : turn;
 	const left = steer < -0.08;
 	const right = steer > 0.08;
@@ -1287,6 +1333,60 @@ function UpdateEnemyWheels(runtime)
 }
 
 // ===== Столкновения =====
+function StartRamRecovery(runtime, car, contactAngle)
+{
+	const state = NavigationState(car);
+	if (state.ramRecovery) return;
+
+	const drive = car.behaviors.Машина;
+	const now = runtime.gameTime;
+	const side = Math.sin(contactAngle - car.angle);
+	const rearBlocked = ProbeSolid(car, -Math.cos(car.angle) * 32, -Math.sin(car.angle) * 32);
+	state.ramRecovery = {
+		x: car.x, y: car.y,
+		until: now + RamRecoveryTimeout,
+		turnAt: rearBlocked ? now : now + 0.2,
+		steer: side < 0 ? "left" : "right",
+	};
+	state.stuckFor = 0;
+	state.reverseUntil = 0;
+	state.topSpeed ??= drive.maxSpeed;
+	drive.stop();
+	drive.maxSpeed = 130;
+	car.wallSlide = null;
+}
+
+// Раздвигаем корпуса по линии контакта. У стены уступает место Монстр.
+function SeparateVehicles(car, hunter, nx, ny)
+{
+	const limit = Math.ceil((Math.hypot(car.width, car.height) + Math.hypot(hunter.width, hunter.height)) / 2);
+	for (let i = 0; i < limit && car.testOverlap(hunter); i += 2)
+	{
+		if (!ProbeSolid(hunter, nx * 2, ny * 2))
+		{
+			hunter.x += nx * 2;
+			hunter.y += ny * 2;
+		}
+		else if (!ProbeSolid(car, -nx * 2, -ny * 2))
+		{
+			car.x -= nx * 2;
+			car.y -= ny * 2;
+		}
+		else
+		{
+			// В углу оба направления могут быть перекрыты. Возвращаемся к последней свободной позиции.
+			for (const vehicle of [car, hunter])
+			{
+				const previous = vehicle.clearPosition;
+				if (!previous || ProbeSolid(vehicle, previous.x - vehicle.x, previous.y - vehicle.y)) continue;
+				vehicle.x = previous.x;
+				vehicle.y = previous.y;
+			}
+			break;
+		}
+	}
+}
+
 function CheckHits(runtime, car)
 {
 	const drive = car.behaviors.Машина;
@@ -1296,28 +1396,49 @@ function CheckHits(runtime, car)
 	const speed = Math.hypot(vx, vy);
 	let retention = 1;
 
-	for (const enemy of runtime.objects.enemy.instances())
+	const hunters = runtime.objects.enemy.getAllInstances().filter(enemy => !enemy.downed && !enemy.dead);
+	for (const enemy of hunters)
 	{
 		enemy.ramCooldown = Math.max(0, (enemy.ramCooldown ?? 0) - runtime.dt);
-
-		const touching = !enemy.downed && car.testOverlap(enemy);
-		const firstContact = touching && !enemy.ramContact;
-		enemy.ramContact = touching;
-		if (!firstContact) continue;
+		if (!car.testOverlap(enemy))
+		{
+			// Небольшой зазор после коррекции положения ещё не означает новый таран.
+			if (enemy.ramContact && !RectanglesOverlap(car.getBoundingBox(), enemy.getBoundingBox(), 6))
+				enemy.ramContact = false;
+			continue;
+		}
 		const angle = AngleFromTo(car, enemy);
 		const forwardX = Math.cos(angle);
 		const forwardY = Math.sin(angle);
 		const approach = vx * forwardX + vy * forwardY;
+		SeparateVehicles(car, enemy, forwardX, forwardY);
+		if (enemy.ramContact) continue;
+		enemy.ramContact = true;
+		if (!PlayerIsMonster && approach > 0) StartRamRecovery(runtime, car, angle);
 		const normalSpeedRatio = speed > 0 ? Math.max(0, Math.min(1, approach / speed)) : 0;
 		retention = Math.min(retention, 1 - (1 - LightImpactSpeedRetained) * normalSpeedRatio ** 2);
-		if (enemy.ramCooldown > 0) continue;
 		const closingSpeed = approach - ((enemy.hunterMotionX ?? 0) * forwardX + (enemy.hunterMotionY ?? 0) * forwardY);
 		const pushSpeed = Math.min(MaxHunterPushSpeed, Math.max(0, closingSpeed) * RamPush);
-		enemy.pushX = Math.cos(angle) * pushSpeed;
-		enemy.pushY = Math.sin(angle) * pushSpeed;
-		if (Math.abs(car.wallSlide?.speed ?? drive.speed) >= RamMinSpeed && approach >= RamMinClosingSpeed && closingSpeed >= RamMinClosingSpeed)
+		enemy.pushX = forwardX * pushSpeed;
+		enemy.pushY = forwardY * pushSpeed;
+		if (speed >= RamMinSpeed && approach >= RamMinClosingSpeed && closingSpeed >= RamMinClosingSpeed)
+		{
+			if (enemy.ramCooldown > 0) continue;
 			DamageHunter(runtime, enemy, closingSpeed * RamDamage);
+		}
 	}
+	// Смещение Монстра у стены может вернуть его в контакт с другой машиной.
+	for (const enemy of hunters)
+	{
+		if (enemy.downed) continue;
+		if (car.testOverlap(enemy))
+		{
+			const angle = AngleFromTo(car, enemy);
+			SeparateVehicles(car, enemy, Math.cos(angle), Math.sin(angle));
+		}
+		enemy.clearPosition = { x: enemy.x, y: enemy.y };
+	}
+	car.clearPosition = { x: car.x, y: car.y };
 	if (retention < 1)
 	{
 		drive.speed *= retention;
@@ -2470,6 +2591,8 @@ function RespawnHunter(runtime, hunter)
 	hunter.pushY = 0;
 	hunter.ramContact = false;
 	hunter.ramCooldown = 0;
+	hunter.clearPosition = null;
+	hunter.slidingWall = null;
 	hunter.shieldLeft = 0;
 	hunter.respawnIn = 0;
 	hunter.respawnProtection = RespawnProtection;
@@ -2953,6 +3076,7 @@ const CFG =
 
 	// зрение
 	VisionRange: 640,           // px, дальше Монстра не видно
+	DarkVisionRange: 320,       // в темноте ИИ замечает цель только вблизи
 
 	// боезапас
 	AmmoCapacity: 10,
@@ -3188,7 +3312,7 @@ function UpdatePlayerWeapon(runtime, hunter, state)
 	const [x, y] = mouse.getMousePosition(hunter.layer.name);
 	const mount = MountPoint(hunter);
 	state.aim = Math.atan2(y - mount.y, x - mount.x);
-	if (!mouse.isMouseButtonDown(0) || state.cooldown > 0 || state.ammo === 0) return;
+	if (!FireHeld || !mouse.isMouseButtonDown(0) || state.cooldown > 0 || state.ammo === 0) return;
 	Fire(runtime, hunter, state, state.aim);
 	state.cooldown = CFG.ShotGapMin;
 }
@@ -3199,10 +3323,11 @@ function UpdateHunter(runtime, hunter, monsters, st)
 	// ближайший Монстр, которого охотник реально видит (дальность + нет стены на линии)
 	let target = null;
 	let dist = Infinity;
+	const vision = CurrentEvent === EVENT_DARK ? CFG.DarkVisionRange : CFG.VisionRange;
 	for (const m of monsters)
 	{
 		const d = Math.hypot(m.x - hunter.x, m.y - hunter.y);
-		if (d < dist && d <= CFG.VisionRange &&
+		if (d < dist && d <= vision &&
 		    HasLineOfSight(runtime, hunter.x, hunter.y, m.x, m.y))
 		{
 			target = m;
@@ -3294,8 +3419,9 @@ function UpdateLasers(runtime, dt)
 		if (l.inst.dead) { lasers.splice(i, 1); continue; }
 
 		const x1 = l.x, y1 = l.y;
-		const x2 = x1 + l.dx * step;
-		const y2 = y1 + l.dy * step;
+		const distance = Math.min(step, CFG.LaserRange - l.travelled);
+		const x2 = x1 + l.dx * distance;
+		const y2 = y1 + l.dy * distance;
 
 		// ближайшая стена на пути
 		let tWall = Infinity;
@@ -3313,7 +3439,7 @@ function UpdateLasers(runtime, dt)
 			if (t !== null && t < tMonster) tMonster = t;
 		}
 
-		if (tMonster !== Infinity && tMonster <= tWall)   // Монстр оказался раньше стены — попадание
+		if (tMonster < tWall)   // Монстр оказался раньше стены — попадание
 		{
 			if (!RoundResult && LaserHitCooldown === 0 && Invuln <= 0)
 			{
@@ -3332,7 +3458,7 @@ function UpdateLasers(runtime, dt)
 		{
 			l.x = x2; l.y = y2;
 			l.inst.x = x2; l.inst.y = y2;
-			l.travelled += step;
+			l.travelled += distance;
 			if (l.travelled >= CFG.LaserRange)
 			{
 				l.inst.destroy();
