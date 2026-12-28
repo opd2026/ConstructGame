@@ -438,6 +438,9 @@ function BuildArenaCover(runtime)
 			const block = runtime.objects.ArenaCover.createInstance("Декорации арены", x, y);
 			block.width = width;
 			block.height = height;
+			// Укладываем три целые плитки по каждой оси без обрезки рамок.
+			block.imageScaleX = width / (3 * block.imageWidth);
+			block.imageScaleY = height / (3 * block.imageHeight);
 			block.isVisible = true;
 			continue;
 		}

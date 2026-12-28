@@ -265,6 +265,7 @@ const ArenaHudStyles = `
 	border:1px solid #4fe8ee80; background:#090e17ed; }
 .hud-row { display:flex; align-items:center; justify-content:space-between; gap:.25em; }
 .hud-row b { color:var(--cyan); white-space:nowrap; }
+.hud-lives { flex-wrap:wrap; }
 .hud-life-count { display:flex; align-items:center; gap:.25em; }
 .hud-life-count::before { content:""; width:2em; height:2em; background:var(--cz-full) center/contain no-repeat; }
 .hud-life-count[data-empty]::before { background-image:var(--cz-empty); }
@@ -300,8 +301,6 @@ const ArenaHudStyles = `
 	.hud-row,.hud-respawn { font-size:.9em; }
 	.hud-event { min-height:3.6em; }
 	.hud-event span { margin:0 7%; }
-
-	.hud-long { display:none; }
 }
 @container (max-width:380px) {
 	.hud-panel { padding:.25em .15em; }
@@ -326,7 +325,7 @@ export function MountArenaHud(onPause) {
 						<div class="hud-meter hud-player"><i></i></div>
 					</div>
 					<div class="hud-row hud-lives">
-						<span>Жизни<span class="hud-long"> команды</span></span>
+						<span>Жизни</span>
 						<b class="hud-life-count"></b>
 					</div>
 					<div class="hud-respawn" hidden></div>
@@ -363,7 +362,7 @@ export function MountArenaHud(onPause) {
 	}
 
 	const clock = find(".hud-time");
-	const team = find(".hud-lives .hud-long");
+	const livesLabel = find(".hud-lives span");
 	const livesCount = find(".hud-life-count");
 	const respawn = find(".hud-respawn");
 	const ammoRow = find(".hud-ammo");
@@ -412,7 +411,7 @@ export function MountArenaHud(onPause) {
 			UpdateRoster(hunterStates);
 			personal.hidden = playerHp === null;
 			if (playerHp !== null) hunterHealth(playerHp);
-			team.hidden = !teamLives;
+			SetText(livesLabel, teamLives ? "Жизни Охотников" : "Жизни");
 			SetText(livesCount, lives + " / " + livesTotal);
 			livesCount.toggleAttribute("data-empty", lives === 0);
 			respawn.hidden = !respawnStatus;
